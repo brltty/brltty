@@ -57,11 +57,11 @@ hidNextItem (
     unsigned char shift = 0;
 
     while (byte < endValue) {
-      item->value.u |= *byte++ << shift;
+      item->value.u |= (HidUnsignedValue)*byte++ << shift;
       shift += 8;
     }
 
-    if (hidHasSignedValue(item->tag)) {
+    if (shift && hidHasSignedValue(item->tag)) {
       shift = 0X20 - shift;
       item->value.u <<= shift;
       item->value.s >>= shift;
