@@ -1,4 +1,4 @@
-#!/bin/bash
+#!/usr/bin/env bash
 ###############################################################################
 # libbrlapi - A library providing access to braille terminals for applications.
 #
