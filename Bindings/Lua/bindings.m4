@@ -20,7 +20,7 @@ LUA_OK=false
 LUA=""
 LUA_LIBRARY_DIRECTORY=""
 
-BRLTTY_HAVE_PACKAGE([lua], [lua5.4 lua], [dnl
+BRLTTY_HAVE_PACKAGE([lua], [lua-5.4 lua5.4 lua], [dnl
    AC_PATH_PROGS([LUA], [lua5.4 lua])
 
    if test -n "${LUA}"
