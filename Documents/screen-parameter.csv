@@ -18,6 +18,7 @@
 "lx","unicode","yes","[yes,no]"
 "lx","vt","0","[0-63]"
 "lx","widecharPadding","no","[no,yes]"
+"mo","sticky","yes","[yes,no]"
 "tx","session","name",""
 "tx","socket","path",""
 "vw","file","path",""

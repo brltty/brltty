@@ -768,6 +768,9 @@
 #screen-parameters lx:vt=0 # [0-63]
 #screen-parameters lx:widecharPadding=no # [no,yes]
 
+# MacOS Screen Driver Parameters
+#screen-parameters mo:sticky=yes # [yes,no]
+
 # TerminalEmulator Screen Driver Parameters
 #screen-parameters em:directory=path # []
 #screen-parameters em:emulator=command # [brltty-pty]
