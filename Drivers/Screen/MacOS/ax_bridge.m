@@ -418,6 +418,59 @@ frontmostApplication(void) {
     return app;
 }
 
+// A running terminal emulator to target when none is pinned: the owner of
+// the frontmost on-screen terminal window (the one the user last had in
+// front), else any running terminal (its windows may be minimised or on
+// another Space). Looked up at most once a second, since it is called on
+// every refresh while no terminal is running at all. Must be called inside
+// an autorelease pool.
+static void axDebugLog(const char *fmt, ...);
+
+static NSRunningApplication *
+findRunningTerminal(void) {
+    static _Atomic long long lastSearch = 0;  // ms
+    long long now = (long long)(CFAbsoluteTimeGetCurrent() * 1000.0);
+    long long last = atomic_load(&lastSearch);
+    if (last && now - last < 1000) return nil;
+    atomic_store(&lastSearch, now);
+
+    NSRunningApplication *found = nil;
+    CFArrayRef windows = CGWindowListCopyWindowInfo(
+        kCGWindowListOptionOnScreenOnly | kCGWindowListExcludeDesktopElements,
+        kCGNullWindowID);
+    if (windows) {
+        CFIndex count = CFArrayGetCount(windows);
+        for (CFIndex i = 0; i < count && !found; i += 1) {
+            CFDictionaryRef w = (CFDictionaryRef)CFArrayGetValueAtIndex(windows, i);
+            CFNumberRef layerCF = (CFNumberRef)CFDictionaryGetValue(w, kCGWindowLayer);
+            CFNumberRef pidCF = (CFNumberRef)CFDictionaryGetValue(w, kCGWindowOwnerPID);
+            int layer = -1;
+            pid_t pid = 0;
+            if (!layerCF || !CFNumberGetValue(layerCF, kCFNumberIntType, &layer) || layer != 0) continue;
+            if (!pidCF || !CFNumberGetValue(pidCF, kCFNumberSInt32Type, &pid) || pid <= 0) continue;
+            NSRunningApplication *app = [NSRunningApplication runningApplicationWithProcessIdentifier:pid];
+            if (app && ax_is_terminal_bundle(app.bundleIdentifier.UTF8String)) found = app;
+        }
+        CFRelease(windows);
+    }
+
+    if (!found) {
+        for (size_t i = 0; i < sizeof(kTerminalBundleIds) / sizeof(kTerminalBundleIds[0]); i += 1) {
+            NSString *bundleId = [NSString stringWithUTF8String:kTerminalBundleIds[i]];
+            NSArray<NSRunningApplication *> *apps =
+                [NSRunningApplication runningApplicationsWithBundleIdentifier:bundleId];
+            for (NSRunningApplication *app in apps) {
+                if (!app.terminated) { found = app; break; }
+            }
+            if (found) break;
+        }
+    }
+
+    if (found) axDebugLog("adopted running terminal %s pid=%d\n",
+                          found.bundleIdentifier.UTF8String, found.processIdentifier);
+    return found;
+}
+
 // The application the driver reads from and types into. Must be called
 // inside an autorelease pool. Thread-safe (the sticky pid is atomic).
 static NSRunningApplication *
@@ -436,6 +489,14 @@ targetApplication(void) {
             if (app && !app.terminated) return app;
             // The pinned terminal quit: forget it.
             atomic_compare_exchange_strong(&stickyPid, &pid, 0);
+        }
+
+        // No terminal pinned yet (brltty started while another app was in
+        // front, or the pinned one quit): adopt a running terminal.
+        NSRunningApplication *terminal = findRunningTerminal();
+        if (terminal) {
+            atomic_store(&stickyPid, terminal.processIdentifier);
+            return terminal;
         }
     }
     return front;
