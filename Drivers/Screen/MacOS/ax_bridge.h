@@ -123,8 +123,18 @@ size_t ax_fingerprint(char *out_buf, size_t out_len);
 // If non-null, *out_row and *out_col receive the cursor position within the
 // rendered text (0-based). The values are clamped to the content bounds and
 // default to (0,0) when no caret can be derived.
+//
+// For a terminal-style text area (rows laid out line by line, as in
+// Terminal.app) the rendered rows are the terminal's own screen rows, and
+// the history above it can be shown: anchor_top < 0 asks for the live
+// screen, otherwise it is the absolute line to show at the top. When the
+// history is available, *out_top receives the absolute line actually shown
+// at the top and *out_live_top the top line of the live screen (the most
+// anchor_top can usefully be); both are -1 otherwise. *out_row is -1 when
+// the cursor isn't within the rendered rows (scrolled back).
 size_t ax_snapshot_lines(char *out_buf, size_t out_len,
-                         int *out_row, int *out_col);
+                         int *out_row, int *out_col,
+                         int anchor_top, int *out_top, int *out_live_top);
 
 #ifdef __cplusplus
 }

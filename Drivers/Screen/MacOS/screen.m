@@ -26,6 +26,8 @@
 
 #include "log.h"
 #include "parse.h"
+#include "brl_cmds.h"
+#include "core.h"
 
 typedef enum {
   PARM_STICKY,
@@ -51,8 +53,19 @@ static int screenRows = SCREEN_MIN_ROWS;
 static int screenCols = SCREEN_MIN_COLUMNS;
 static int screenCapacity = 0;
 
-static int cursorRow = 0;
+static int cursorRow = 0;  // -1 when the cursor isn't on the screen
 static int cursorCol = 0;
+
+/* History (virtual scroll). The screen is normally the terminal's live
+ * screen, row for row. Moving up past its first row scrolls back into the
+ * terminal's history instead of bouncing: historyTop then holds the
+ * absolute line shown at the top (-1 = live screen). viewTop / liveTop are
+ * what the last refresh showed and where the live screen starts (-1 when
+ * the target exposes no history). Typing, or asking for the cursor or the
+ * bottom, returns to the live screen. */
+static int historyTop = -1;
+static int viewTop = -1;
+static int liveTop = -1;
 
 static char lastFingerprint[2048] = {0};
 static AsyncHandle wakeMonitor = NULL;
@@ -325,7 +338,8 @@ refresh_MacOSScreen(void) {
   static char buf[131072];  // 128 KB; AX visible ranges fit here easily.
   int row = 0;
   int col = 0;
-  ax_snapshot_lines(buf, sizeof(buf), &row, &col);
+  ax_snapshot_lines(buf, sizeof(buf), &row, &col, historyTop, &viewTop, &liveTop);
+  if (historyTop >= 0 && (liveTop < 0 || historyTop >= liveTop)) historyTop = -1;
 
   int newRows, newCols;
   measureText(buf, &newRows, &newCols);
@@ -334,7 +348,7 @@ refresh_MacOSScreen(void) {
   // last character typed, or after trailing blanks the terminal doesn't
   // report): widen the screen to include its cell, otherwise the clamp
   // below would put it on the line's last character.
-  if (col >= newCols) {
+  if (row >= 0 && col >= newCols) {
     newCols = col + 1;
     if (newCols > SCREEN_MAX_COLUMNS) newCols = SCREEN_MAX_COLUMNS;
   }
@@ -346,10 +360,15 @@ refresh_MacOSScreen(void) {
 
   renderTextIntoGrid(buf);
 
-  if (row < 0) row = 0;
-  if (row >= screenRows) row = screenRows - 1;
-  if (col < 0) col = 0;
-  if (col >= screenCols) col = screenCols - 1;
+  if (row < 0) {
+    // Scrolled back: the cursor is below the rows shown.
+    row = -1;
+    col = 0;
+  } else {
+    if (row >= screenRows) row = screenRows - 1;
+    if (col < 0) col = 0;
+    if (col >= screenCols) col = screenCols - 1;
+  }
   cursorRow = row;
   cursorCol = col;
 
@@ -412,9 +431,9 @@ describe_MacOSScreen(ScreenDescription *desc) {
 
   desc->cols = screenCols;
   desc->rows = screenRows;
-  desc->posx = cursorCol;
-  desc->posy = cursorRow;
-  desc->hasCursor = 1;
+  desc->posx = cursorRow >= 0 ? cursorCol : 0;
+  desc->posy = cursorRow >= 0 ? cursorRow : 0;
+  desc->hasCursor = cursorRow >= 0;
   desc->quality = SCQ_FAIR;
 }
 
@@ -505,8 +524,76 @@ previousVirtualTerminal_MacOSScreen(void) {
   return ax_select_relative_tab(-1);
 }
 
+static void
+leaveHistory(void) {
+  if (historyTop >= 0) {
+    historyTop = -1;
+    mainScreenUpdated();
+  }
+}
+
+// Move the view `lines` lines back into the history (or forward, if
+// negative). Returns 0 when there's no further to go, so that the core
+// handles the command as usual (and bounces).
+static int
+scrollHistory(int lines) {
+  if (viewTop < 0 || liveTop < 0) return 0;  // no history for this target
+
+  int newTop = viewTop - lines;
+  if (newTop < 0) newTop = 0;
+  if (newTop > liveTop) newTop = liveTop;
+  if (newTop == viewTop) return 0;
+
+  historyTop = (newTop >= liveTop) ? -1 : newTop;
+  viewTop = newTop;
+  mainScreenUpdated();
+  return 1;
+}
+
+static int
+handleCommand_MacOSScreen(int command) {
+  int textRows = brl.textRows > 0 ? brl.textRows : 1;
+  int atTop = ses->winy == 0;
+  int atBottom = ses->winy + textRows >= screenRows;
+
+  switch (command & BRL_MSK_CMD) {
+    case BRL_CMD_LNUP:
+    case BRL_CMD_PRDIFLN:
+      if (atTop) return scrollHistory(1);
+      break;
+
+    case BRL_CMD_WINUP:
+      if (atTop) return scrollHistory(textRows);
+      break;
+
+    case BRL_CMD_LNDN:
+    case BRL_CMD_NXDIFLN:
+      if (historyTop >= 0 && atBottom) return scrollHistory(-1);
+      break;
+
+    case BRL_CMD_WINDN:
+      if (historyTop >= 0 && atBottom) return scrollHistory(-textRows);
+      break;
+
+    case BRL_CMD_HOME:
+    case BRL_CMD_RETURN:
+    case BRL_CMD_BOT:
+    case BRL_CMD_BOT_LEFT:
+      // Back to the live screen; the core then does the move itself.
+      leaveHistory();
+      break;
+
+    default:
+      break;
+  }
+
+  return 0;
+}
+
 static int
 insertKey_MacOSScreen(ScreenKey key) {
+  leaveHistory();
+
   // brltty's ScreenKey is a uint32 the bridge already knows how to decode.
   if (!ax_post_key((uint32_t)key)) {
     logMessage(LOG_WARNING, "mo: failed to inject key 0x%08X", (unsigned)key);
@@ -523,6 +610,7 @@ scr_initialize(MainScreen *main) {
   main->base.describe = describe_MacOSScreen;
   main->base.readCharacters = readCharacters_MacOSScreen;
   main->base.insertKey = insertKey_MacOSScreen;
+  main->base.handleCommand = handleCommand_MacOSScreen;
   main->base.currentVirtualTerminal = currentVirtualTerminal_MacOSScreen;
   main->base.switchVirtualTerminal = switchVirtualTerminal_MacOSScreen;
   main->base.nextVirtualTerminal = nextVirtualTerminal_MacOSScreen;

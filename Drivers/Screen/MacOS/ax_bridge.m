@@ -1596,11 +1596,182 @@ ax_fingerprint(char *out_buf, size_t out_len) {
     return written;
 }
 
+// ---------------------------------------------------------------------------
+// Terminal-style screen extraction, with history.
+//
+// Terminal.app reports no visible character range, but its text area is laid
+// out line by line: the area is as tall as the whole scrollback plus the live
+// screen, and its scroll area is one screenful high. So, with h the height of
+// a line and t the text's top inset:
+//     screen rows  = floor((scroll area height - t) / h)
+//     total lines  = floor((text area height   - t) / h)
+//     live top     = total lines - screen rows
+// The rows are read with AXRangeForLine, i.e. as displayed (a long line the
+// terminal wrapped is two rows), so row numbers match the terminal's own.
+// `anchorTop` < 0 shows the live screen; otherwise it is the absolute line
+// shown at the top, which lets brltty scroll back into the history.
+// Returns 0 if the geometry isn't available (the caller falls back).
+
+static int
+copyPointAttribute(AXUIElementRef element, CFStringRef attribute, CGPoint *point) {
+    CFTypeRef value = NULL;
+    if (AXUIElementCopyAttributeValue(element, attribute, &value) != kAXErrorSuccess || !value) return 0;
+    int ok = AXValueGetValue((AXValueRef)value, kAXValueCGPointType, point);
+    CFRelease(value);
+    return ok;
+}
+
+static int
+copySizeAttribute(AXUIElementRef element, CGSize *size) {
+    CFTypeRef value = NULL;
+    if (AXUIElementCopyAttributeValue(element, kAXSizeAttribute, &value) != kAXErrorSuccess || !value) return 0;
+    int ok = AXValueGetValue((AXValueRef)value, kAXValueCGSizeType, size);
+    CFRelease(value);
+    return ok;
+}
+
+#define AX_MAX_SCREEN_ROWS 256
+
+static int
+snapshotTerminalScreen(AXUIElementRef ta, int anchorTop, NSMutableString *out,
+                       int *outRow, int *outCol, int *outTop, int *outLiveTop) {
+    // Geometry.
+    AXUIElementRef scrollArea = copyElementAttribute(ta, kAXParentAttribute);
+    if (!scrollArea) return 0;
+    NSString *role = copyStringAttribute(scrollArea, kAXRoleAttribute);
+    CGSize viewSize, textSize;
+    CGPoint textPos;
+    int ok = [role isEqualToString:(NSString *)kAXScrollAreaRole]
+          && copySizeAttribute(scrollArea, &viewSize)
+          && copySizeAttribute(ta, &textSize)
+          && copyPointAttribute(ta, kAXPositionAttribute, &textPos);
+    CFRelease(scrollArea);
+    if (!ok) return 0;
+
+    CFRange firstChar = {0, 1};
+    AXValueRef rangeRef = AXValueCreate(kAXValueCFRangeType, &firstChar);
+    CFTypeRef boundsCF = NULL;
+    CGRect bounds = CGRectZero;
+    if (AXUIElementCopyParameterizedAttributeValue(ta, kAXBoundsForRangeParameterizedAttribute,
+                                                   rangeRef, &boundsCF) == kAXErrorSuccess && boundsCF) {
+        AXValueGetValue((AXValueRef)boundsCF, kAXValueCGRectType, &bounds);
+        CFRelease(boundsCF);
+    }
+    CFRelease(rangeRef);
+    double lineHeight = bounds.size.height;
+    if (lineHeight <= 0) return 0;
+    double inset = bounds.origin.y - textPos.y;
+    if (inset < 0 || inset > lineHeight * 2) inset = 0;
+
+    int rows = (int)((viewSize.height - inset) / lineHeight);
+    int totalLines = (int)((textSize.height - inset) / lineHeight);
+    if (rows <= 0) return 0;
+    if (rows > AX_MAX_SCREEN_ROWS) rows = AX_MAX_SCREEN_ROWS;
+
+    CFTypeRef countCF = NULL;
+    CFIndex charCount = 0;
+    if (AXUIElementCopyAttributeValue(ta, kAXNumberOfCharactersAttribute, &countCF) == kAXErrorSuccess && countCF) {
+        CFNumberGetValue((CFNumberRef)countCF, kCFNumberCFIndexType, &charCount);
+        CFRelease(countCF);
+    }
+    int lastTextLine = -1;
+    if (charCount > 0 && !copyLineForIndex(ta, charCount - 1, &lastTextLine)) return 0;
+    if (totalLines < lastTextLine + 1) totalLines = lastTextLine + 1;
+
+    int liveTop = totalLines - rows;
+    if (liveTop < 0) liveTop = 0;
+    int top = anchorTop < 0 ? liveTop : anchorTop;
+    if (top > liveTop) top = liveTop;
+    if (top < 0) top = 0;
+
+    // Rows, as the terminal lays them out.
+    CFRange ranges[AX_MAX_SCREEN_ROWS];
+    int textRows = 0;
+    while (textRows < rows && top + textRows <= lastTextLine) {
+        if (!copyLineRange(ta, top + textRows, &ranges[textRows])) break;
+        textRows += 1;
+    }
+
+    NSMutableArray<NSString *> *lines = [NSMutableArray arrayWithCapacity:rows];
+    if (textRows > 0) {
+        CFRange span = {ranges[0].location,
+                        ranges[textRows - 1].location + ranges[textRows - 1].length - ranges[0].location};
+        NSString *spanText = nil;
+        AXValueRef spanRef = AXValueCreate(kAXValueCFRangeType, &span);
+        CFTypeRef spanCF = NULL;
+        if (AXUIElementCopyParameterizedAttributeValue(ta, kAXStringForRangeParameterizedAttribute,
+                                                       spanRef, &spanCF) == kAXErrorSuccess && spanCF) {
+            if (CFGetTypeID(spanCF) == CFStringGetTypeID()) spanText = [(NSString *)spanCF autorelease];
+            else CFRelease(spanCF);
+        }
+        CFRelease(spanRef);
+        if (!spanText) return 0;
+
+        for (int i = 0; i < textRows; i += 1) {
+            NSUInteger from = (NSUInteger)(ranges[i].location - span.location);
+            NSUInteger length = (NSUInteger)ranges[i].length;
+            if (from > spanText.length) from = spanText.length;
+            if (from + length > spanText.length) length = spanText.length - from;
+            NSString *line = [spanText substringWithRange:NSMakeRange(from, length)];
+            while ([line hasSuffix:@"\n"] || [line hasSuffix:@"\r"]) {
+                line = [line substringToIndex:line.length - 1];
+            }
+            [lines addObject:line];
+        }
+    }
+    while ((int)lines.count < rows) [lines addObject:@""];
+
+    // Cursor: the insertion-point line is the terminal's cursor row. Its
+    // column is the caret's distance from that row's start, which can go
+    // past the row's text (Terminal strips trailing blanks).
+    int row = -1, col = 0;
+    CFRange selected;
+    if (copyRangeAttribute(ta, kAXSelectedTextRangeAttribute, &selected)) {
+        int caretLine = -1;
+        CFTypeRef insCF = NULL;
+        if (AXUIElementCopyAttributeValue(ta, CFSTR("AXInsertionPointLineNumber"), &insCF) == kAXErrorSuccess
+            && insCF) {
+            if (CFGetTypeID(insCF) == CFNumberGetTypeID()) CFNumberGetValue((CFNumberRef)insCF, kCFNumberIntType, &caretLine);
+            CFRelease(insCF);
+        }
+        if (caretLine < 0 && !copyLineForIndex(ta, selected.location, &caretLine)) caretLine = -1;
+
+        if (caretLine >= top && caretLine < top + rows) {
+            row = caretLine - top;
+            if (row < textRows) {
+                NSString *line = lines[row];
+                CFIndex delta = selected.location - ranges[row].location;
+                if (delta < 0) delta = 0;
+                CFIndex within = delta < (CFIndex)line.length ? delta : (CFIndex)line.length;
+                int ignored = 0;
+                cursorInText(line, within, &ignored, &col);
+                col += (int)(delta - within);
+            }
+        }
+    }
+
+    // Blank rows below the content (and below the cursor) aren't worth
+    // showing; the rows above are kept so row numbers match the terminal.
+    while ((int)lines.count > 1 && (int)lines.count - 1 > row && isBlankLine(lines.lastObject)) {
+        [lines removeLastObject];
+    }
+
+    [out appendString:[lines componentsJoinedByString:@"\n"]];
+    *outRow = row;
+    *outCol = col;
+    *outTop = top;
+    *outLiveTop = liveTop;
+    return 1;
+}
+
 size_t
 ax_snapshot_lines(char *out_buf, size_t out_len,
-                  int *out_row, int *out_col) {
+                  int *out_row, int *out_col,
+                  int anchor_top, int *out_top, int *out_live_top) {
     if (out_row) *out_row = 0;
     if (out_col) *out_col = 0;
+    if (out_top) *out_top = -1;
+    if (out_live_top) *out_live_top = -1;
     if (!out_buf || out_len == 0) return 0;
     out_buf[0] = '\0';
 
@@ -1622,7 +1793,20 @@ ax_snapshot_lines(char *out_buf, size_t out_len,
             // container, render its content directly — no app/window header
             // — so the cursor coordinates apply to what brltty displays.
             AXUIElementRef textContainer = copyAppTextContainer(appEl);
-            if (textContainer) {
+            CFRange probe;
+            int terminalRow = 0, terminalCol = 0, terminalTop = -1, terminalLiveTop = -1;
+            if (textContainer
+                && !(copyRangeAttribute(textContainer, kAXVisibleCharacterRangeAttribute, &probe)
+                     && probe.length > 0)
+                && snapshotTerminalScreen(textContainer, anchor_top, result,
+                                          &terminalRow, &terminalCol,
+                                          &terminalTop, &terminalLiveTop)) {
+                if (out_row) *out_row = terminalRow;
+                if (out_col) *out_col = terminalCol;
+                if (out_top) *out_top = terminalTop;
+                if (out_live_top) *out_live_top = terminalLiveTop;
+                CFRelease(textContainer);
+            } else if (textContainer) {
                 // Terminal.app and other text-area apps expose the full
                 // scrollback through AXValue (potentially megabytes of text).
                 // What we actually want is the currently-visible window, which
