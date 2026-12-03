@@ -330,6 +330,15 @@ refresh_MacOSScreen(void) {
   int newRows, newCols;
   measureText(buf, &newRows, &newCols);
 
+  // The cursor may sit just past the end of the longest line (after the
+  // last character typed, or after trailing blanks the terminal doesn't
+  // report): widen the screen to include its cell, otherwise the clamp
+  // below would put it on the line's last character.
+  if (col >= newCols) {
+    newCols = col + 1;
+    if (newCols > SCREEN_MAX_COLUMNS) newCols = SCREEN_MAX_COLUMNS;
+  }
+
   screenRows = newRows;
   screenCols = newCols;
   ensureBufferCapacity(newRows, newCols);
