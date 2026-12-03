@@ -58,48 +58,179 @@ copyRangeAttribute(AXUIElementRef element, CFStringRef attribute, CFRange *out) 
     return ok ? 1 : 0;
 }
 
-// Resolve cursor row/col from an AXTextArea-like element. Uses the parameterized
-// attribute AXLineForIndex to convert the caret offset into a line number,
-// then AXRangeForLine to get the line's start offset; the column is the
-// difference. Returns 1 on success.
+// Row and column of UTF-16 offset `offset` within `text`, counted the way
+// screen.m renders it: a new row at every '\n' or '\r', columns in Unicode
+// code points. Returns 0 if the offset falls outside the text.
 static int
-computeCursorPosition(AXUIElementRef element, int *outRow, int *outCol) {
-    if (!element) return 0;
-    CFRange selected;
-    if (!copyRangeAttribute(element, kAXSelectedTextRangeAttribute, &selected)) return 0;
+cursorInText(NSString *text, CFIndex offset, int *outRow, int *outCol) {
+    NSUInteger length = text.length;
+    if (offset < 0 || (NSUInteger)offset > length) return 0;
 
-    CFIndex caret = selected.location;
-    CFTypeRef value = NULL;
+    int row = 0, col = 0;
+    for (NSUInteger i = 0; i < (NSUInteger)offset; i += 1) {
+        unichar c = [text characterAtIndex:i];
+        if (c == '\n' || c == '\r') {
+            row += 1;
+            col = 0;
+        } else if (!CFStringIsSurrogateLowCharacter(c)) {
+            col += 1;
+        }
+    }
+    *outRow = row;
+    *outCol = col;
+    return 1;
+}
 
-    // Convert caret offset -> line number.
-    CFNumberRef idxNum = CFNumberCreate(NULL, kCFNumberCFIndexType, &caret);
-    AXError err = AXUIElementCopyParameterizedAttributeValue(
-        element, kAXLineForIndexParameterizedAttribute, idxNum, &value);
-    CFRelease(idxNum);
-    if (err != kAXErrorSuccess || !value) return 0;
-    int line = 0;
-    Boolean ok = CFNumberGetValue((CFNumberRef)value, kCFNumberIntType, &line);
-    CFRelease(value);
-    if (!ok) return 0;
+// Number of rows of the last visible slice Terminal gave us while
+// frontmost; reused to size the fallback when it isn't.
+static _Atomic int lastVisibleRows = 0;
 
-    // Convert line -> CFRange (start offset, length).
+static void
+rememberVisibleRows(NSString *visible) {
+    int rows = 1;
+    NSUInteger length = visible.length;
+    for (NSUInteger i = 0; i < length; i += 1) {
+        if ([visible characterAtIndex:i] == '\n') rows += 1;
+    }
+    atomic_store(&lastVisibleRows, rows);
+}
+
+// How many rows of text the container shows: its scroll area's height over
+// the height of one line, else the size of the last visible slice seen,
+// else a classic 24.
+static int
+estimateVisibleRows(AXUIElementRef container) {
+    int rows;
+    double viewHeight = 0;
+    AXUIElementRef parent = copyElementAttribute(container, kAXParentAttribute);
+    AXUIElementRef sized = parent ? parent : container;
+    CFTypeRef sizeCF = NULL;
+    if (AXUIElementCopyAttributeValue(sized, kAXSizeAttribute, &sizeCF) == kAXErrorSuccess && sizeCF) {
+        CGSize size;
+        if (AXValueGetValue((AXValueRef)sizeCF, kAXValueCGSizeType, &size)) viewHeight = size.height;
+        CFRelease(sizeCF);
+    }
+    if (parent) CFRelease(parent);
+
+    double lineHeight = 0;
+    CFRange first = {0, 1};
+    AXValueRef rangeRef = AXValueCreate(kAXValueCFRangeType, &first);
+    CFTypeRef boundsCF = NULL;
+    if (AXUIElementCopyParameterizedAttributeValue(container, kAXBoundsForRangeParameterizedAttribute,
+                                                   rangeRef, &boundsCF) == kAXErrorSuccess && boundsCF) {
+        CGRect bounds;
+        if (AXValueGetValue((AXValueRef)boundsCF, kAXValueCGRectType, &bounds)) lineHeight = bounds.size.height;
+        CFRelease(boundsCF);
+    }
+    CFRelease(rangeRef);
+
+    if (viewHeight > 0 && lineHeight > 0) {
+        rows = (int)(viewHeight / lineHeight);
+        if (rows > 0) return rows;
+    }
+    rows = atomic_load(&lastVisibleRows);
+    return rows > 0 ? rows : 24;
+}
+
+static int
+copyLineRange(AXUIElementRef element, int line, CFRange *range) {
     CFNumberRef lineNum = CFNumberCreate(NULL, kCFNumberIntType, &line);
-    err = AXUIElementCopyParameterizedAttributeValue(
+    CFTypeRef value = NULL;
+    AXError err = AXUIElementCopyParameterizedAttributeValue(
         element, kAXRangeForLineParameterizedAttribute, lineNum, &value);
     CFRelease(lineNum);
-    if (err != kAXErrorSuccess || !value) {
-        *outRow = line;
-        *outCol = 0;
-        return 1;
-    }
-    CFRange lineRange = {0, 0};
-    AXValueGetValue((AXValueRef)value, kAXValueCFRangeType, &lineRange);
+    if (err != kAXErrorSuccess || !value) return 0;
+    int ok = AXValueGetValue((AXValueRef)value, kAXValueCFRangeType, range);
     CFRelease(value);
+    return ok;
+}
 
-    *outRow = line;
-    *outCol = (int)(caret - lineRange.location);
-    if (*outCol < 0) *outCol = 0;
-    return 1;
+static int
+isBlankLine(NSString *line) {
+    return [line stringByTrimmingCharactersInSet:
+                     [NSCharacterSet whitespaceCharacterSet]].length == 0;
+}
+
+// Drop the blank rows above and below the content (Terminal pads the screen
+// with them), but never the row holding the caret. *caret is the caret's
+// offset within text, or -1 if unknown; it is kept in step with the result.
+static NSString *
+trimBlankEdgeLines(NSString *text, CFIndex *caret) {
+    for (;;) {
+        NSRange nl = [text rangeOfString:@"\n"];
+        if (nl.location == NSNotFound) break;
+        if (*caret >= 0 && *caret <= (CFIndex)nl.location) break;
+        if (!isBlankLine([text substringToIndex:nl.location])) break;
+        text = [text substringFromIndex:nl.location + 1];
+        if (*caret >= 0) *caret -= (CFIndex)(nl.location + 1);
+    }
+    for (;;) {
+        NSRange nl = [text rangeOfString:@"\n" options:NSBackwardsSearch];
+        if (nl.location == NSNotFound) break;
+        if (*caret > (CFIndex)nl.location) break;
+        if (!isBlankLine([text substringFromIndex:nl.location + 1])) break;
+        text = [text substringToIndex:nl.location];
+    }
+    return text;
+}
+
+static int
+copyLineForIndex(AXUIElementRef element, CFIndex index, int *line) {
+    CFNumberRef indexNum = CFNumberCreate(NULL, kCFNumberCFIndexType, &index);
+    CFTypeRef value = NULL;
+    AXError err = AXUIElementCopyParameterizedAttributeValue(
+        element, kAXLineForIndexParameterizedAttribute, indexNum, &value);
+    CFRelease(indexNum);
+    if (err != kAXErrorSuccess || !value) return 0;
+    int ok = CFNumberGetValue((CFNumberRef)value, kCFNumberIntType, line);
+    CFRelease(value);
+    return ok;
+}
+
+// Terminal.app strips trailing blanks from the text it exposes but places
+// the caret at "line start + cursor column". With the cursor past the end
+// of the visible text (just after typing a space, or after a "$ " prompt)
+// the caret offset therefore spills onto the next line. When the reported
+// insertion-point line says so, pull the caret back to the end of its real
+// line and return the number of columns it actually sits beyond that.
+static CFIndex
+fixOverflowingCaret(AXUIElementRef container, NSString *fullText, CFIndex *caret) {
+    CFTypeRef insCF = NULL;
+    if (AXUIElementCopyAttributeValue(container, CFSTR("AXInsertionPointLineNumber"), &insCF)
+        != kAXErrorSuccess || !insCF) return 0;
+    int insLine = -1;
+    if (CFGetTypeID(insCF) == CFNumberGetTypeID()) CFNumberGetValue((CFNumberRef)insCF, kCFNumberIntType, &insLine);
+    CFRelease(insCF);
+
+    int caretLine = -1;
+    if (insLine < 0 || !copyLineForIndex(container, *caret, &caretLine)) return 0;
+    if (caretLine == insLine) return 0;
+
+    CFRange line;
+    if (!copyLineRange(container, insLine, &line)) return 0;
+    CFIndex end = line.location + line.length;
+    if (end > (CFIndex)fullText.length) end = fullText.length;
+    if (end > line.location && [fullText characterAtIndex:end - 1] == '\n') end -= 1;
+    if (*caret <= end) return 0;
+
+    CFIndex extra = *caret - end;
+    *caret = end;
+    return extra;
+}
+
+// Index where the last `rows` lines of `text` begin (ignoring one trailing
+// newline, which doesn't open a row of its own on screen).
+static NSUInteger
+startOfLastLines(NSString *text, int rows) {
+    NSUInteger i = text.length;
+    if (i > 0 && [text characterAtIndex:i - 1] == '\n') i -= 1;
+    while (i > 0) {
+        if ([text characterAtIndex:i - 1] == '\n') {
+            if (--rows <= 0) break;
+        }
+        i -= 1;
+    }
+    return i;
 }
 
 // Read kAXSize as area (w*h). Returns 0 if not available.
@@ -203,6 +334,181 @@ findTextContainer(AXUIElementRef element) {
 }
 
 // ---------------------------------------------------------------------------
+// Target application ("sticky terminal").
+//
+// The driver reads from, and types into, a *target* application rather than
+// blindly following the frontmost one. While a supported terminal emulator is
+// frontmost it is the target. When the user Cmd+Tabs to some other app, the
+// last terminal stays the target (if sticky mode is on): the braille display
+// keeps showing its content and braille-keyboard input keeps going to it
+// (posted straight to its pid instead of through the HID event tap). Coming
+// back to any terminal re-targets to that one.
+
+static const char *const kTerminalBundleIds[] = {
+    "com.apple.Terminal",          // Apple Terminal.app
+    "com.googlecode.iterm2",       // iTerm2
+    "co.zeit.hyper",               // Hyper
+    "net.kovidgoyal.kitty",        // Kitty
+    "io.alacritty",                // Alacritty
+    "com.github.wez.wezterm",      // WezTerm
+};
+
+int
+ax_is_terminal_bundle(const char *bundleId) {
+    if (!bundleId || !*bundleId) return 0;
+    for (size_t i = 0; i < sizeof(kTerminalBundleIds) / sizeof(kTerminalBundleIds[0]); i += 1) {
+        if (strcmp(bundleId, kTerminalBundleIds[i]) == 0) return 1;
+    }
+    return 0;
+}
+
+static _Atomic int stickyEnabled = 1;
+static _Atomic pid_t stickyPid = 0;
+
+void
+ax_set_sticky(int enabled) {
+    atomic_store(&stickyEnabled, enabled ? 1 : 0);
+    if (!enabled) atomic_store(&stickyPid, 0);
+}
+
+// The application that currently has keyboard focus. Asked of the
+// accessibility system-wide element, which is always current: NSWorkspace's
+// frontmostApplication is only refreshed by notifications delivered on the
+// main run loop, which brltty (a plain C daemon) never runs, so it can keep
+// naming an app long after the user Cmd+Tabbed away. Must be called inside
+// an autorelease pool.
+static NSRunningApplication *
+frontmostApplication(void) {
+    NSRunningApplication *app = nil;
+    AXUIElementRef systemWide = AXUIElementCreateSystemWide();
+    if (systemWide) {
+        AXUIElementRef focusedApp = copyElementAttribute(systemWide, kAXFocusedApplicationAttribute);
+        if (focusedApp) {
+            pid_t pid = 0;
+            if (AXUIElementGetPid(focusedApp, &pid) == kAXErrorSuccess && pid > 0) {
+                app = [NSRunningApplication runningApplicationWithProcessIdentifier:pid];
+            }
+            CFRelease(focusedApp);
+        }
+        CFRelease(systemWide);
+    }
+    if (!app) {
+        // Some apps (seen with WhatsApp) leave the system-wide element
+        // without a focused application: ask the window server for the
+        // owner of the frontmost normal window instead.
+        CFArrayRef windows = CGWindowListCopyWindowInfo(
+            kCGWindowListOptionOnScreenOnly | kCGWindowListExcludeDesktopElements,
+            kCGNullWindowID);
+        if (windows) {
+            CFIndex count = CFArrayGetCount(windows);
+            for (CFIndex i = 0; i < count && !app; i += 1) {
+                CFDictionaryRef w = (CFDictionaryRef)CFArrayGetValueAtIndex(windows, i);
+                CFNumberRef layerCF = (CFNumberRef)CFDictionaryGetValue(w, kCGWindowLayer);
+                CFNumberRef pidCF = (CFNumberRef)CFDictionaryGetValue(w, kCGWindowOwnerPID);
+                int layer = -1;
+                pid_t pid = 0;
+                if (!layerCF || !CFNumberGetValue(layerCF, kCFNumberIntType, &layer) || layer != 0) continue;
+                if (!pidCF || !CFNumberGetValue(pidCF, kCFNumberSInt32Type, &pid) || pid <= 0) continue;
+                app = [NSRunningApplication runningApplicationWithProcessIdentifier:pid];
+            }
+            CFRelease(windows);
+        }
+    }
+    if (!app) app = [[NSWorkspace sharedWorkspace] frontmostApplication];
+    return app;
+}
+
+// The application the driver reads from and types into. Must be called
+// inside an autorelease pool. Thread-safe (the sticky pid is atomic).
+static NSRunningApplication *
+targetApplication(void) {
+    NSRunningApplication *front = frontmostApplication();
+    if (front && ax_is_terminal_bundle(front.bundleIdentifier.UTF8String)) {
+        atomic_store(&stickyPid, front.processIdentifier);
+        return front;
+    }
+
+    if (atomic_load(&stickyEnabled)) {
+        pid_t pid = atomic_load(&stickyPid);
+        if (pid > 0) {
+            NSRunningApplication *app =
+                [NSRunningApplication runningApplicationWithProcessIdentifier:pid];
+            if (app && !app.terminated) return app;
+            // The pinned terminal quit: forget it.
+            atomic_compare_exchange_strong(&stickyPid, &pid, 0);
+        }
+    }
+    return front;
+}
+
+// Pid that synthetic keyboard events must be posted to, or 0 to post them
+// through the HID event tap (i.e. to whatever is frontmost). Non-zero only
+// when the target is a pinned terminal sitting in the background.
+static pid_t
+backgroundTargetPid(void) {
+    pid_t result = 0;
+    @autoreleasepool {
+        NSRunningApplication *front = frontmostApplication();
+        NSRunningApplication *target = targetApplication();
+        if (target && (!front || target.processIdentifier != front.processIdentifier)) {
+            result = target.processIdentifier;
+        }
+    }
+    return result;
+}
+
+static void
+postKeyboardEvent(CGEventRef event, pid_t pid) {
+    if (pid > 0) {
+        CGEventPostToPid(pid, event);
+    } else {
+        CGEventPost(kCGHIDEventTap, event);
+    }
+}
+
+// The window to look at in an application: the focused one, else the main
+// one, else the first one listed. An application that is not frontmost
+// usually still answers the first two. Caller owns +1 ref.
+static AXUIElementRef
+copyAppWindow(AXUIElementRef appEl) {
+    AXUIElementRef window = copyElementAttribute(appEl, kAXFocusedWindowAttribute);
+    if (!window) window = copyElementAttribute(appEl, kAXMainWindowAttribute);
+    if (!window && appEl) {
+        CFTypeRef windowsCF = NULL;
+        if (AXUIElementCopyAttributeValue(appEl, kAXWindowsAttribute, &windowsCF) == kAXErrorSuccess
+            && windowsCF) {
+            if (CFGetTypeID(windowsCF) == CFArrayGetTypeID()
+                && CFArrayGetCount((CFArrayRef)windowsCF) > 0) {
+                window = (AXUIElementRef)CFArrayGetValueAtIndex((CFArrayRef)windowsCF, 0);
+                CFRetain(window);
+            }
+            CFRelease(windowsCF);
+        }
+    }
+    return window;
+}
+
+static AXUIElementRef findShellTextArea(AXUIElementRef root, int maxDepth);
+
+// The text container to read in an application: the one holding its focused
+// element, else the largest text area of its window (a background app may
+// not report a focused element). Caller owns +1 ref.
+static AXUIElementRef
+copyAppTextContainer(AXUIElementRef appEl) {
+    AXUIElementRef focused = copyElementAttribute(appEl, kAXFocusedUIElementAttribute);
+    AXUIElementRef container = findTextContainer(focused);
+    if (focused) CFRelease(focused);
+    if (container) return container;
+
+    AXUIElementRef window = copyAppWindow(appEl);
+    if (window) {
+        container = findShellTextArea(window, 6);
+        CFRelease(window);
+    }
+    return container;
+}
+
+// ---------------------------------------------------------------------------
 // AXObserver-backed change detection. macOS apps (Terminal.app in particular)
 // publish AX state asynchronously: querying repeatedly returns the same
 // snapshot until the source app actively pushes an update through its
@@ -229,8 +535,8 @@ static AXObserverRef observedObserver = NULL;
 static AXUIElementRef observedAppElement = NULL;
 static AXUIElementRef observedFocusedElement = NULL;
 
-// ax_frontmost_bundle_id() reads NSWorkspace.frontmostApplication
-// directly on each call (see the function definition further down).
+// ax_frontmost_bundle_id() asks the accessibility system for the focused
+// application on each call (see the function definition further down).
 // No cache, no observer-thread synchronisation needed.
 
 static const CFStringRef kAppNotifications[] = {
@@ -363,13 +669,13 @@ attachObservers_locked(pid_t pid, AXUIElementRef appElement, AXUIElementRef focu
 static void
 reattachIfNeeded(void) {
     @autoreleasepool {
-        NSRunningApplication *app = [[NSWorkspace sharedWorkspace] frontmostApplication];
+        NSRunningApplication *app = targetApplication();
         if (!app) return;
         pid_t pid = app.processIdentifier;
 
         AXUIElementRef appEl = AXUIElementCreateApplication(pid);
         AXUIElementRef focused = copyElementAttribute(appEl, kAXFocusedUIElementAttribute);
-        AXUIElementRef textContainer = findTextContainer(focused);
+        AXUIElementRef textContainer = copyAppTextContainer(appEl);
         AXUIElementRef toWatch = textContainer ? textContainer : focused;
 
         pthread_mutex_lock(&observerLock);
@@ -627,13 +933,13 @@ static const ModifierMapping kModifierMappings[] = {
 };
 
 static void
-postModifierKeys(CGEventSourceRef src, CGEventFlags flags, bool down) {
+postModifierKeys(CGEventSourceRef src, CGEventFlags flags, bool down, pid_t pid) {
     for (size_t i = 0; i < sizeof(kModifierMappings)/sizeof(kModifierMappings[0]); i += 1) {
         const ModifierMapping *m = &kModifierMappings[i];
         if (flags & m->flag) {
             CGEventRef ev = CGEventCreateKeyboardEvent(src, m->vk, down);
             if (ev) {
-                CGEventPost(kCGHIDEventTap, ev);
+                postKeyboardEvent(ev, pid);
                 CFRelease(ev);
             }
         }
@@ -794,48 +1100,22 @@ ax_post_key(uint32_t key) {
          *
          * kCGHIDEventTap posts at the HIDSystem entry point — earlier in
          * the dispatch chain than kCGSessionEventTap, so the event
-         * reaches the target app sooner. */
-        if (flags) postModifierKeys(src, flags, /*down=*/true);
-        CGEventPost(kCGHIDEventTap, down);
-        CGEventPost(kCGHIDEventTap, up);
-        if (flags) postModifierKeys(src, flags, /*down=*/false);
+         * reaches the target app sooner.
+         *
+         * When the target is a pinned terminal in the background, the
+         * events are posted straight to its pid instead, so they don't
+         * land in whatever app is frontmost. */
+        pid_t pid = backgroundTargetPid();
+        if (flags) postModifierKeys(src, flags, /*down=*/true, pid);
+        postKeyboardEvent(down, pid);
+        postKeyboardEvent(up, pid);
+        if (flags) postModifierKeys(src, flags, /*down=*/false, pid);
         ok = 1;
     }
 
     if (down) CFRelease(down);
     if (up) CFRelease(up);
     /* Do not release `src` — it's cached. */
-    return ok;
-}
-
-/* Post a synthetic shortcut: virtual keycode + modifier flags, both as
- * key-down + key-up. Used by SWITCHVT and friends — we want the target
- * app's real shortcut handler to fire, not a text-injection. */
-static int
-postShortcut(CGKeyCode vk, CGEventFlags flags) {
-    static CGEventSourceRef src = NULL;
-    static dispatch_once_t once;
-    dispatch_once(&once, ^{
-        /* Private source state: our flag-bearing events don't pollute the
-         * global session modifier state. Avoids "stuck Cmd/Ctrl" symptoms
-         * after a synthetic shortcut where the modifier appeared held to
-         * subsequent physical keystrokes. */
-        src = CGEventSourceCreate(kCGEventSourceStatePrivate);
-    });
-    if (!src) return 0;
-
-    CGEventRef down = CGEventCreateKeyboardEvent(src, vk, true);
-    CGEventRef up   = CGEventCreateKeyboardEvent(src, vk, false);
-    int ok = 0;
-    if (down && up) {
-        CGEventSetFlags(down, flags);
-        CGEventSetFlags(up, flags);
-        CGEventPost(kCGHIDEventTap, down);
-        CGEventPost(kCGHIDEventTap, up);
-        ok = 1;
-    }
-    if (down) CFRelease(down);
-    if (up) CFRelease(up);
     return ok;
 }
 
@@ -850,11 +1130,11 @@ focusFrontmostTextAreaAfterDelay(double delaySeconds) {
                                  (int64_t)(delaySeconds * NSEC_PER_SEC)),
                    dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
         @autoreleasepool {
-            NSRunningApplication *app = [[NSWorkspace sharedWorkspace] frontmostApplication];
+            NSRunningApplication *app = targetApplication();
             if (!app) return;
             pid_t pid = app.processIdentifier;
             AXUIElementRef appEl = AXUIElementCreateApplication(pid);
-            AXUIElementRef window = copyElementAttribute(appEl, kAXFocusedWindowAttribute);
+            AXUIElementRef window = copyAppWindow(appEl);
 
             /* Check if focus already landed on a text element naturally —
              * many apps re-focus the content on tab switch. If so, leave
@@ -894,37 +1174,6 @@ focusFrontmostTextAreaAfterDelay(double delaySeconds) {
     });
 }
 
-int ax_post_shortcut_tab_next(void) {
-    /* Ctrl+Tab — universal "next tab" shortcut (Terminal, Safari, Chrome,
-     * iTerm, VS Code, ...). Uses kVK_Tab which is layout-independent,
-     * unlike kVK_ANSI_*Bracket which points to a physical position on
-     * ANSI layouts but a different character on AZERTY / non-US. */
-    int ok = postShortcut(/*kVK_Tab*/0x30, kCGEventFlagMaskControl);
-    if (ok) focusFrontmostTextAreaAfterDelay(0.12);
-    return ok;
-}
-
-int ax_post_shortcut_tab_prev(void) {
-    /* Ctrl+Shift+Tab — universal "previous tab". */
-    int ok = postShortcut(/*kVK_Tab*/0x30,
-                          kCGEventFlagMaskControl | kCGEventFlagMaskShift);
-    if (ok) focusFrontmostTextAreaAfterDelay(0.12);
-    return ok;
-}
-
-int ax_post_shortcut_tab_index(int n) {
-    if (n < 1 || n > 9) return 0;
-    /* Cmd+1 .. Cmd+9 — Terminal.app, Safari, Chrome (and many) use these
-     * to jump to a specific tab by index. */
-    static const CGKeyCode digitKeys[9] = {
-        /*1*/0x12, /*2*/0x13, /*3*/0x14, /*4*/0x15, /*5*/0x17,
-        /*6*/0x16, /*7*/0x1A, /*8*/0x1C, /*9*/0x19,
-    };
-    int ok = postShortcut(digitKeys[n - 1], kCGEventFlagMaskCommand);
-    if (ok) focusFrontmostTextAreaAfterDelay(0.12);
-    return ok;
-}
-
 /* Bounded DFS for the first AXTabGroup in a subtree. Caller owns +1 ref.
  * Most apps put the tab strip near the top of the window hierarchy, so
  * depth 6 with a 64-child cap covers Terminal, Safari, Chrome, iTerm,
@@ -959,6 +1208,13 @@ findTabGroup(AXUIElementRef root, int maxDepth) {
     return found;
 }
 
+static int
+isTabButton(AXUIElementRef element) {
+    NSString *role = copyStringAttribute(element, kAXRoleAttribute);
+    return [role isEqualToString:(NSString *)kAXRadioButtonRole]
+        || [role isEqualToString:@"AXTab"];
+}
+
 /* Look at an AXTabGroup's children, find the one that reports itself as
  * selected. Two shapes appear in practice:
  *
@@ -986,11 +1242,16 @@ findSelectedTabIndex(AXUIElementRef tabGroup, int *out_count) {
 
     CFArrayRef children = (CFArrayRef)childrenCF;
     CFIndex n = CFArrayGetCount(children);
-    *out_count = (int)n;
 
+    // Only the tabs themselves count: a tab bar also holds other controls
+    // (Terminal.app's "new tab" button, for one).
+    int tabs = 0;
     int selected = 0;
-    for (CFIndex i = 0; i < n && !selected; i += 1) {
+    for (CFIndex i = 0; i < n; i += 1) {
         AXUIElementRef tab = (AXUIElementRef)CFArrayGetValueAtIndex(children, i);
+        if (!isTabButton(tab)) continue;
+        tabs += 1;
+        if (selected) continue;
 
         CFTypeRef valCF = NULL;
         if (AXUIElementCopyAttributeValue(tab, kAXValueAttribute, &valCF) == kAXErrorSuccess
@@ -998,10 +1259,10 @@ findSelectedTabIndex(AXUIElementRef tabGroup, int *out_count) {
             if (CFGetTypeID(valCF) == CFNumberGetTypeID()) {
                 int v = 0;
                 if (CFNumberGetValue((CFNumberRef)valCF, kCFNumberIntType, &v) && v != 0) {
-                    selected = (int)i + 1;
+                    selected = tabs;
                 }
             } else if (CFGetTypeID(valCF) == CFBooleanGetTypeID()) {
-                if (CFBooleanGetValue((CFBooleanRef)valCF)) selected = (int)i + 1;
+                if (CFBooleanGetValue((CFBooleanRef)valCF)) selected = tabs;
             }
             CFRelease(valCF);
         }
@@ -1012,7 +1273,7 @@ findSelectedTabIndex(AXUIElementRef tabGroup, int *out_count) {
                 && selCF) {
                 if (CFGetTypeID(selCF) == CFBooleanGetTypeID()
                     && CFBooleanGetValue((CFBooleanRef)selCF)) {
-                    selected = (int)i + 1;
+                    selected = tabs;
                 }
                 CFRelease(selCF);
             }
@@ -1020,7 +1281,32 @@ findSelectedTabIndex(AXUIElementRef tabGroup, int *out_count) {
     }
 
     CFRelease(childrenCF);
+    *out_count = tabs;
     return selected;
+}
+
+// The index-th (1-based) tab of a tab group, as findSelectedTabIndex counts
+// them. Caller owns +1 ref.
+static AXUIElementRef
+copyTabButton(AXUIElementRef tabGroup, int index) {
+    CFTypeRef childrenCF = NULL;
+    if (AXUIElementCopyAttributeValue(tabGroup, kAXChildrenAttribute, &childrenCF) != kAXErrorSuccess
+        || !childrenCF) return NULL;
+    AXUIElementRef found = NULL;
+    if (CFGetTypeID(childrenCF) == CFArrayGetTypeID()) {
+        CFArrayRef children = (CFArrayRef)childrenCF;
+        CFIndex n = CFArrayGetCount(children);
+        int tabs = 0;
+        for (CFIndex i = 0; i < n && !found; i += 1) {
+            AXUIElementRef tab = (AXUIElementRef)CFArrayGetValueAtIndex(children, i);
+            if (isTabButton(tab) && ++tabs == index) {
+                CFRetain(tab);
+                found = tab;
+            }
+        }
+    }
+    CFRelease(childrenCF);
+    return found;
 }
 
 /* CGWindowID of the topmost on-screen window owned by `pid`, or 0 if no
@@ -1080,7 +1366,7 @@ ax_get_frontmost_scope(uint32_t *out_scope) {
     if (!out_scope) return 0;
     int success = 0;
     @autoreleasepool {
-        NSRunningApplication *app = [[NSWorkspace sharedWorkspace] frontmostApplication];
+        NSRunningApplication *app = targetApplication();
         if (!app) return 0;
         const char *bid = app.bundleIdentifier.UTF8String;
         if (!bid || !*bid) return 0;
@@ -1096,16 +1382,58 @@ ax_get_frontmost_scope(uint32_t *out_scope) {
     return success;
 }
 
+// Select a tab of the target application's window by pressing its tab
+// button through AX. Unlike a keyboard shortcut this works whether or not
+// the target is frontmost, and doesn't depend on the app's key bindings.
+// `index` is 1-based; with `relative` set it is an offset from the current
+// tab instead. Returns 1 if a tab was pressed.
+static int
+selectTab(int index, int relative) {
+    int ok = 0;
+    @autoreleasepool {
+        NSRunningApplication *app = targetApplication();
+        if (!app) return 0;
+        AXUIElementRef appEl = AXUIElementCreateApplication(app.processIdentifier);
+        AXUIElementRef window = copyAppWindow(appEl);
+        AXUIElementRef tabGroup = window ? findTabGroup(window, 6) : NULL;
+
+        if (tabGroup) {
+            int count = 0;
+            int current = findSelectedTabIndex(tabGroup, &count);
+            int wanted = relative ? (current > 0 ? current + index : 0) : index;
+
+            if (wanted >= 1 && wanted <= count && wanted != current) {
+                AXUIElementRef tab = copyTabButton(tabGroup, wanted);
+                if (tab) {
+                    AXError err = AXUIElementPerformAction(tab, kAXPressAction);
+                    axDebugLog("select tab %d of %d (from %d): err=%d\n", wanted, count, current, (int)err);
+                    ok = err == kAXErrorSuccess;
+                    CFRelease(tab);
+                }
+            }
+            CFRelease(tabGroup);
+        }
+
+        if (window) CFRelease(window);
+        CFRelease(appEl);
+    }
+    if (ok) focusFrontmostTextAreaAfterDelay(0.12);
+    return ok;
+}
+
+int ax_select_tab(int index) { return selectTab(index, 0); }
+int ax_select_relative_tab(int offset) { return selectTab(offset, 1); }
+
 int
 ax_get_active_tab(int *out_index, int *out_count) {
     if (!out_index || !out_count) return 0;
     int success = 0;
     @autoreleasepool {
-        NSRunningApplication *app = [[NSWorkspace sharedWorkspace] frontmostApplication];
+        NSRunningApplication *app = targetApplication();
         if (!app) return 0;
         pid_t pid = app.processIdentifier;
         AXUIElementRef appEl = AXUIElementCreateApplication(pid);
-        AXUIElementRef window = copyElementAttribute(appEl, kAXFocusedWindowAttribute);
+        AXUIElementRef window = copyAppWindow(appEl);
         if (!window) {
             CFRelease(appEl);
             return 0;
@@ -1142,18 +1470,30 @@ ax_frontmost_bundle_id(char *out_buf, size_t out_len) {
     if (!out_buf || out_len == 0) return 0;
     out_buf[0] = '\0';
 
-    // Query NSWorkspace directly each call. The earlier cached
-    // implementation relied on NSWorkspaceDidActivateApplicationNotification
-    // to invalidate the cache, but that notification needs an active
-    // notification-aware run loop in this process — brltty is a C
-    // daemon without NSApp, so the callback fired late or not at
-    // all and describe() kept seeing the previous frontmost (visible
-    // as "stale terminal content sticking around after Cmd+Tab").
-    // NSWorkspace's frontmostApplication is a cheap XPC probe; calling
-    // it once per brltty refresh cycle is well within budget.
+    // Asked of the accessibility system on each call: NSWorkspace's own
+    // frontmostApplication goes stale in a daemon without a Cocoa run loop
+    // (see frontmostApplication).
     size_t written = 0;
     @autoreleasepool {
-        NSRunningApplication *app = [[NSWorkspace sharedWorkspace] frontmostApplication];
+        NSRunningApplication *app = frontmostApplication();
+        const char *bid = app.bundleIdentifier.UTF8String;
+        if (bid) {
+            written = strnlen(bid, out_len - 1);
+            memcpy(out_buf, bid, written);
+            out_buf[written] = '\0';
+        }
+    }
+    return written;
+}
+
+size_t
+ax_target_bundle_id(char *out_buf, size_t out_len) {
+    if (!out_buf || out_len == 0) return 0;
+    out_buf[0] = '\0';
+
+    size_t written = 0;
+    @autoreleasepool {
+        NSRunningApplication *app = targetApplication();
         const char *bid = app.bundleIdentifier.UTF8String;
         if (bid) {
             written = strnlen(bid, out_len - 1);
@@ -1170,14 +1510,14 @@ ax_fingerprint(char *out_buf, size_t out_len) {
     size_t written = 0;
 
     @autoreleasepool {
-        NSRunningApplication *app = [[NSWorkspace sharedWorkspace] frontmostApplication];
+        NSRunningApplication *app = targetApplication();
         if (!app) {
             written = (size_t)snprintf(out_buf, out_len, "(no app)");
             return written;
         }
         pid_t pid = app.processIdentifier;
         AXUIElementRef appEl = AXUIElementCreateApplication(pid);
-        AXUIElementRef window = copyElementAttribute(appEl, kAXFocusedWindowAttribute);
+        AXUIElementRef window = copyAppWindow(appEl);
         AXUIElementRef focused = copyElementAttribute(appEl, kAXFocusedUIElementAttribute);
 
         NSString *winTitle = copyStringAttribute(window, kAXTitleAttribute) ?: @"";
@@ -1194,12 +1534,13 @@ ax_fingerprint(char *out_buf, size_t out_len) {
         NSString *rangeStr = @"";
         NSString *visibleStr = @"";
         NSString *contentHash = @"";
-        if (focused) {
+        {
+            AXUIElementRef textContainer = copyAppTextContainer(appEl);
             CFRange r;
-            if (copyRangeAttribute(focused, kAXSelectedTextRangeAttribute, &r)) {
+            if (copyRangeAttribute(textContainer ? textContainer : focused,
+                                   kAXSelectedTextRangeAttribute, &r)) {
                 rangeStr = [NSString stringWithFormat:@"%ld,%ld", (long)r.location, (long)r.length];
             }
-            AXUIElementRef textContainer = findTextContainer(focused);
             if (textContainer) {
                 CFRange v;
                 if (copyRangeAttribute(textContainer, kAXVisibleCharacterRangeAttribute, &v)
@@ -1232,6 +1573,13 @@ ax_fingerprint(char *out_buf, size_t out_len) {
             }
         }
 
+        // Terminal.app reports no visible range: sample the end of the
+        // whole text instead, where its live screen is.
+        if (!contentHash.length && focusedValue.length) {
+            NSUInteger len = focusedValue.length;
+            contentHash = len > 256 ? [focusedValue substringFromIndex:len - 256] : focusedValue;
+        }
+
         NSString *fp = [NSString stringWithFormat:@"%d|%@|%@|%lu|%@|%@|%@",
                           pid, winTitle, focusedTitle,
                           (unsigned long)focusedValue.length,
@@ -1259,7 +1607,7 @@ ax_snapshot_lines(char *out_buf, size_t out_len,
     NSMutableString *result = [NSMutableString stringWithCapacity:512];
 
     @autoreleasepool {
-        NSRunningApplication *app = [[NSWorkspace sharedWorkspace] frontmostApplication];
+        NSRunningApplication *app = targetApplication();
         if (!app) {
             [result appendString:@"(no frontmost application)"];
         } else {
@@ -1267,13 +1615,13 @@ ax_snapshot_lines(char *out_buf, size_t out_len,
             AXUIElementRef appEl = AXUIElementCreateApplication(pid);
 
             NSString *appName = app.localizedName ?: @"(unknown)";
-            AXUIElementRef window = copyElementAttribute(appEl, kAXFocusedWindowAttribute);
+            AXUIElementRef window = copyAppWindow(appEl);
             AXUIElementRef focused = copyElementAttribute(appEl, kAXFocusedUIElementAttribute);
 
             // If the focused element (or a nearby ancestor) is a text
             // container, render its content directly — no app/window header
             // — so the cursor coordinates apply to what brltty displays.
-            AXUIElementRef textContainer = findTextContainer(focused);
+            AXUIElementRef textContainer = copyAppTextContainer(appEl);
             if (textContainer) {
                 // Terminal.app and other text-area apps expose the full
                 // scrollback through AXValue (potentially megabytes of text).
@@ -1281,6 +1629,7 @@ ax_snapshot_lines(char *out_buf, size_t out_len,
                 // Terminal advertises via AXVisibleCharacterRange. We fetch
                 // only that slice via the parameterized AXStringForRange.
                 NSString *value = nil;
+                CFIndex valueStart = 0;  // offset of `value` within the full text
                 CFRange visibleRange = {0, 0};
                 int haveVisible = copyRangeAttribute(
                     textContainer, kAXVisibleCharacterRangeAttribute, &visibleRange);
@@ -1295,45 +1644,57 @@ ax_snapshot_lines(char *out_buf, size_t out_len,
                     if (err == kAXErrorSuccess && sliceCF
                         && CFGetTypeID(sliceCF) == CFStringGetTypeID()) {
                         value = [(NSString *)sliceCF autorelease];
+                        valueStart = visibleRange.location;
+                        // A slice ending with the newline of its last line
+                        // would show one extra, empty row.
+                        if ([value hasSuffix:@"\n"]) value = [value substringToIndex:value.length - 1];
+                        rememberVisibleRows(value);
                     } else if (sliceCF) {
                         CFRelease(sliceCF);
                     }
                 }
 
-                // Fallback: full AXValue (single-line text fields, or apps
-                // that don't expose a visible character range).
+                // Fallback: full AXValue. Single-line text fields land here,
+                // and so does Terminal.app, which reports an empty visible
+                // range (frontmost or not). Its live screen is the bottom of
+                // the scrollback, so keep the last screenful of lines rather
+                // than the head of the scrollback. (The text area's position
+                // inside its scroll area isn't usable to find a scrolled-back
+                // view: Terminal reports it inconsistently while redrawing.)
                 if (!value) {
-                    value = copyStringAttribute(textContainer, kAXValueAttribute);
-                    haveVisible = 0;
+                    NSString *full = copyStringAttribute(textContainer, kAXValueAttribute);
+                    if (full) {
+                        NSUInteger start = startOfLastLines(full, estimateVisibleRows(textContainer));
+                        value = [full substringFromIndex:start];
+                        valueStart = (CFIndex)start;
+                    }
                 }
                 if (!value) value = @"";
+
+                CFRange selected;
+                int haveCaret = copyRangeAttribute(textContainer,
+                                                   kAXSelectedTextRangeAttribute, &selected);
+                CFIndex extraColumns = 0;
+                if (haveCaret) {
+                    NSString *fullText = copyStringAttribute(textContainer, kAXValueAttribute);
+                    CFIndex absolute = selected.location;
+                    if (fullText) extraColumns = fixOverflowingCaret(textContainer, fullText, &absolute);
+                    selected.location = absolute;
+                }
+                CFIndex caret = haveCaret ? selected.location - valueStart : -1;
+                value = trimBlankEdgeLines(value, &caret);
                 [result appendString:value];
 
-                if (out_row && out_col) {
+                if (out_row && out_col && haveCaret) {
+                    // Derive the cursor from the very text handed to brltty
+                    // (rows split on newlines, columns in code points), so it
+                    // can't disagree with the rendering. AXLineForIndex is
+                    // avoided: it fails when the caret sits at the very end
+                    // of the text (a shell prompt on the last line).
                     int row = 0, col = 0;
-                    if (computeCursorPosition(textContainer, &row, &col)) {
-                        // When we rendered only the visible slice, the
-                        // cursor line returned by AXLineForIndex is relative
-                        // to the full text. Translate it to be relative to
-                        // the slice we sent to brltty.
-                        if (haveVisible) {
-                            int firstLine = 0;
-                            CFIndex visStart = visibleRange.location;
-                            CFNumberRef idxNum = CFNumberCreate(NULL, kCFNumberCFIndexType, &visStart);
-                            CFTypeRef firstLineCF = NULL;
-                            if (AXUIElementCopyParameterizedAttributeValue(
-                                  textContainer, kAXLineForIndexParameterizedAttribute,
-                                  idxNum, &firstLineCF) == kAXErrorSuccess && firstLineCF) {
-                                CFNumberGetValue((CFNumberRef)firstLineCF,
-                                                 kCFNumberIntType, &firstLine);
-                                CFRelease(firstLineCF);
-                            }
-                            CFRelease(idxNum);
-                            row -= firstLine;
-                            if (row < 0) row = 0;
-                        }
+                    if (cursorInText(value, caret, &row, &col)) {
                         *out_row = row;
-                        *out_col = col;
+                        *out_col = col + (int)extraColumns;
                     }
                 }
                 CFRelease(textContainer);

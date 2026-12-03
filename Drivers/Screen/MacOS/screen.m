@@ -25,6 +25,13 @@
 #include <stdlib.h>
 
 #include "log.h"
+#include "parse.h"
+
+typedef enum {
+  PARM_STICKY,
+} ScreenParameters;
+
+#define SCRPARMS "sticky"
 #include "scr_driver.h"
 #include "async_handle.h"
 #include "async_io.h"
@@ -185,6 +192,28 @@ renderTextIntoGrid(const char *text) {
   }
 }
 
+// Keep following the last terminal when another app comes to the front
+// (see ax_set_sticky in ax_bridge.h).
+static unsigned int stickyTerminal = 1;
+
+static int
+processParameters_MacOSScreen(char **parameters) {
+  stickyTerminal = 1;
+  {
+    const char *parameter = parameters[PARM_STICKY];
+
+    if (parameter && *parameter) {
+      if (!validateYesNo(&stickyTerminal, parameter)) {
+        logMessage(LOG_WARNING, "%s: %s", "invalid sticky setting", parameter);
+        stickyTerminal = 1;
+      }
+    }
+  }
+
+  ax_set_sticky(stickyTerminal);
+  return 1;
+}
+
 static int
 construct_MacOSScreen(void) {
   logMessage(LOG_DEBUG, "mo: construct: entered");
@@ -328,28 +357,13 @@ refresh_MacOSScreen(void) {
   return 1;
 }
 
-// Bundle ids we can read meaningfully through our AX heuristics
-// (mostly text-area focus + AXVisibleCharacterRange). Anything not
-// in this list falls through to the "screen not in a terminal app"
-// message rather than getting a stale snapshot or a garbled GUI
-// rendering. Add to the list when a new terminal emulator is
-// verified to expose the AX shape we already handle in ax_bridge.
-static const char *const SUPPORTED_BUNDLE_IDS[] = {
-    "com.apple.Terminal",          // Apple Terminal.app
-    "com.googlecode.iterm2",       // iTerm2
-    "co.zeit.hyper",               // Hyper
-    "net.kovidgoyal.kitty",        // Kitty
-    "io.alacritty",                // Alacritty
-    "com.github.wez.wezterm",      // WezTerm
-};
-
+// Bundle ids we can read meaningfully through our AX heuristics live in
+// ax_bridge.m (ax_is_terminal_bundle). Anything else falls through to the
+// "screen not in a terminal app" message rather than getting a stale
+// snapshot or a garbled GUI rendering.
 static int
 isSupportedBundle(const char *bundleId) {
-  if (!bundleId || !*bundleId) return 0;
-  for (size_t i = 0; i < sizeof SUPPORTED_BUNDLE_IDS / sizeof *SUPPORTED_BUNDLE_IDS; i++) {
-    if (strcmp(bundleId, SUPPORTED_BUNDLE_IDS[i]) == 0) return 1;
-  }
-  return 0;
+  return ax_is_terminal_bundle(bundleId);
 }
 
 // Displayed on the braille line whenever the frontmost macOS app is
@@ -359,21 +373,14 @@ isSupportedBundle(const char *bundleId) {
 // mode" when /dev/vcsa is unreadable.
 #define UNREADABLE_NOT_TERMINAL "screen not in a terminal app"
 
-// Forward decl so describe() can call into the brlapi scope hash
-// without reordering the whole file. The definition stays alongside
-// switchVirtualTerminal further down.
-static int currentVirtualTerminal_MacOSScreen(void);
 
 static void
 describe_MacOSScreen(ScreenDescription *desc) {
   char bundle[256];
-  size_t bn = ax_frontmost_bundle_id(bundle, sizeof bundle);
+  size_t bn = ax_target_bundle_id(bundle, sizeof bundle);
 
-  // Keep currentVirtualTerminal in sync (it also memoises lastReportedScope
-  // for switchVirtualTerminal's prev/next detection) even though we
-  // expose the tab index to brltty as desc->number for human display.
-  (void)currentVirtualTerminal_MacOSScreen();
-
+  // The tab index goes to brltty as desc->number for human display; the
+  // BrlAPI scope comes from currentVirtualTerminal().
   int axIndex = 0, axCount = 0;
   desc->number = ax_get_active_tab(&axIndex, &axCount) ? axIndex : 1;
   desc->hasSelection = 0;
@@ -409,7 +416,7 @@ readCharacters_MacOSScreen(const ScreenBox *box, ScreenCharacter *buffer) {
   // brltty actually sees the message glyphs on the braille line
   // instead of stale terminal content.
   char bundle[256];
-  size_t bn = ax_frontmost_bundle_id(bundle, sizeof bundle);
+  size_t bn = ax_target_bundle_id(bundle, sizeof bundle);
   if (bn == 0 || !isSupportedBundle(bundle)) {
     setScreenMessage(box, buffer, UNREADABLE_NOT_TERMINAL);
     return 1;
@@ -440,15 +447,15 @@ readCharacters_MacOSScreen(const ScreenBox *box, ScreenCharacter *buffer) {
  *                               from public information so BrlAPI
  *                               clients can independently reproduce it.
  *
- *   switchVirtualTerminal(vt) -> drives tab navigation. The driver
- *                               recognises three intents from the input:
- *                                 vt == lastReportedScope + 1 -> NEXT tab
- *                                 vt == lastReportedScope - 1 -> PREV tab
- *                                 1..9                        -> tab N
- *                               AX is the source of truth for the
- *                               current tab and the total count, so
- *                               next/prev correctly clamp at the edges
- *                               and absolute jumps reject out-of-range.
+ *   switchVirtualTerminal(vt) -> tab N for vt in 1..9;
+ *   next/previousVirtualTerminal() -> the next / previous tab.
+ *                               Tabs are selected by pressing their tab
+ *                               button through AX (so it works with the
+ *                               terminal in the background too); AX is
+ *                               the source of truth for the current tab
+ *                               and the total count, so next/prev clamp
+ *                               at the edges and absolute jumps reject
+ *                               out-of-range.
  *
  *   desc->number -> the human-meaningful tab index (1..N from AX), set
  *                  in describe(). Decoupled from the BrlAPI scope so
@@ -456,55 +463,37 @@ readCharacters_MacOSScreen(const ScreenBox *box, ScreenCharacter *buffer) {
  *                  rather than a 31-bit hash.
  */
 
-/* Last scope value handed to brltty's core. brltty's relative-motion
- * dispatch computes `currentVirtualTerminal() + 1` (and -1) and feeds
- * the result back to switchVirtualTerminal — we compare against this
- * to recognise NEXT/PREV intent without needing the scope int to
- * encode the tab number. */
-static int lastReportedScope = 0;
-
 static int
 currentVirtualTerminal_MacOSScreen(void) {
   uint32_t scope = 0;
   if (!ax_get_frontmost_scope(&scope)) {
-    // No frontmost app / window — let brlapi broadcast to every client.
-    lastReportedScope = SCR_NO_VT;
+    // No target app / window — let brlapi broadcast to every client.
     return SCR_NO_VT;
   }
   // High bit is guaranteed 0 by the encoding (see ax_bridge.h), so the
   // int cast can't collide with SCR_NO_VT = -1.
-  lastReportedScope = (int)scope;
-  return lastReportedScope;
+  return (int)scope;
 }
 
 static int
 switchVirtualTerminal_MacOSScreen(int vt) {
-  int axCurrent = 0, axCount = 0;
-  int haveAx = ax_get_active_tab(&axCurrent, &axCount);
-
-  // SWITCHVT N (absolute, small positive int): the user explicitly
-  // asked for a numbered tab. Checked first because it's the most
-  // specific intent — VTPREV/VTNEXT will never produce a value in
-  // 1..9 under normal scope encoding (scopes are 31-bit hashes,
-  // collision with this range is ~5e-9).
-  if (vt >= 1 && vt <= 9) {
-    if (haveAx && vt > axCount) return 0;
-    return ax_post_shortcut_tab_index(vt);
-  }
-
-  // VTNEXT: brltty asked for one past whatever we last reported.
-  if (vt == lastReportedScope + 1) {
-    if (haveAx && axCurrent >= axCount) return 0;  // already on last tab
-    return ax_post_shortcut_tab_next();
-  }
-
-  // VTPREV: brltty asked for one before whatever we last reported.
-  if (vt == lastReportedScope - 1) {
-    if (haveAx && axCurrent <= 1) return 0;        // already on first tab
-    return ax_post_shortcut_tab_prev();
-  }
-
+  // SWITCHVT N: the user explicitly asked for a numbered tab. Scopes are
+  // 31-bit hashes, so they never land in this range by accident.
+  if (vt >= 1 && vt <= 9) return ax_select_tab(vt);
   return 0;
+}
+
+// SWITCHVT_NEXT / SWITCHVT_PREV. Overridden rather than left to the base
+// screen, which would call switchVirtualTerminal(current scope +/- 1) and
+// leave us guessing the intent from a hash.
+static int
+nextVirtualTerminal_MacOSScreen(void) {
+  return ax_select_relative_tab(1);
+}
+
+static int
+previousVirtualTerminal_MacOSScreen(void) {
+  return ax_select_relative_tab(-1);
 }
 
 static int
@@ -527,6 +516,9 @@ scr_initialize(MainScreen *main) {
   main->base.insertKey = insertKey_MacOSScreen;
   main->base.currentVirtualTerminal = currentVirtualTerminal_MacOSScreen;
   main->base.switchVirtualTerminal = switchVirtualTerminal_MacOSScreen;
+  main->base.nextVirtualTerminal = nextVirtualTerminal_MacOSScreen;
+  main->base.previousVirtualTerminal = previousVirtualTerminal_MacOSScreen;
+  main->processParameters = processParameters_MacOSScreen;
   main->construct = construct_MacOSScreen;
   main->destruct = destruct_MacOSScreen;
 }

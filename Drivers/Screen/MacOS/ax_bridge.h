@@ -45,15 +45,13 @@ int ax_consume_dirty(void);
 // SCR_KEY_CAPSLOCK, SCR_KEY_UPPER). Returns 1 on success, 0 otherwise.
 int ax_post_key(uint32_t key);
 
-// Post a synthetic keyboard shortcut: virtual keycode + modifier mask.
-// Used for app-level commands (tab switching, etc.) where we want a real
-// shortcut interpretation rather than text injection. Modifier mask uses
-// the same flags as the brltty BR_* set; see ax_post_key.
-//   AX_SHORTCUT_TAB_NEXT, AX_SHORTCUT_TAB_PREV: Cmd+Shift+] / Cmd+Shift+[
-//   AX_SHORTCUT_TAB_INDEX_1..9: Cmd+1..Cmd+9
-int ax_post_shortcut_tab_next(void);
-int ax_post_shortcut_tab_prev(void);
-int ax_post_shortcut_tab_index(int n);  // n in 1..9
+// Select a tab of the target application's window (see ax_set_sticky) by
+// pressing its tab button through AX, so it works even when the target
+// isn't frontmost. ax_select_tab takes a 1-based index; ax_select_relative_tab
+// an offset from the current tab (no wrapping). Return 1 if a tab was
+// selected, 0 if there is no such tab or no tab bar.
+int ax_select_tab(int index);
+int ax_select_relative_tab(int offset);
 
 // Query the frontmost window's active tab via AX. On success writes the
 // 1-based index of the selected tab and the total tab count into the
@@ -97,6 +95,22 @@ int ax_get_frontmost_scope(uint32_t *out_scope);
 // updated by the AX observer thread on app-activation events, so the
 // call itself is cheap (just a mutex lock + strncpy). Thread-safe.
 size_t ax_frontmost_bundle_id(char *out_buf, size_t out_len);
+
+// Returns 1 if bundleId names a terminal emulator whose text the bridge
+// knows how to read (Terminal.app, iTerm2, ...), 0 otherwise.
+int ax_is_terminal_bundle(const char *bundleId);
+
+// Sticky-terminal mode (on by default). The bridge reads from, and posts
+// keys to, a *target* application: the frontmost one when it is a terminal,
+// otherwise -- with sticky mode on -- the last terminal that was frontmost,
+// so that Cmd+Tab to another app leaves the braille display and the braille
+// keyboard on that terminal. With sticky mode off the target is always the
+// frontmost application.
+void ax_set_sticky(int enabled);
+
+// Like ax_frontmost_bundle_id, but for the target application (see
+// ax_set_sticky). Thread-safe.
+size_t ax_target_bundle_id(char *out_buf, size_t out_len);
 
 // Compute a cheap fingerprint of the frontmost window's accessibility state.
 // Written into out_buf (length out_len). Returns the byte count written or
