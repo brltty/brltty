@@ -28,6 +28,8 @@
 #include "parse.h"
 #include "brl_cmds.h"
 #include "core.h"
+#include "alert.h"
+#include "prefs.h"
 
 typedef enum {
   PARM_STICKY,
@@ -66,6 +68,12 @@ static int cursorCol = 0;
 static int historyTop = -1;
 static int viewTop = -1;
 static int liveTop = -1;
+
+/* Set when FWINLT scrolled the history back by one line: once that line
+ * has been read, the braille window goes to its end (as the core does when
+ * FWINLT wraps up to the previous line). 1 = rightmost window, 2 = the
+ * window holding the row's last non-blank character. */
+static int placeWindowAtRowEnd = 0;
 
 static char lastFingerprint[2048] = {0};
 static AsyncHandle wakeMonitor = NULL;
@@ -372,6 +380,18 @@ refresh_MacOSScreen(void) {
   cursorRow = row;
   cursorCol = col;
 
+  if (placeWindowAtRowEnd) {
+    int y = ses->winy;
+    int last = screenCols - 1;
+
+    if (placeWindowAtRowEnd == 2 && y >= 0 && y < screenRows) {
+      while (last > 0 && iswspace(screenBuffer[y * screenCols + last])) last -= 1;
+    }
+
+    placeRightEdge(last);
+    placeWindowAtRowEnd = 0;
+  }
+
   /* If the cursor landed on an empty row at column > 0, the app probably
    * hasn't finished publishing the new line content. Arm a few re-polls
    * so the next SCREEN_UPDATE_POLL_INTERVAL tick re-snapshots. */
@@ -550,13 +570,80 @@ scrollHistory(int lines) {
   return 1;
 }
 
+// Whether the row the braille window is on holds only blanks in
+// [from, to).
+static int
+isBlankRowSpan(int from, int to) {
+  int y = ses->winy;
+  if (!screenBuffer || y < 0 || y >= screenRows) return 1;
+  if (from < 0) from = 0;
+  if (to > screenCols) to = screenCols;
+
+  for (int x = from; x < to; x += 1) {
+    if (!iswspace(screenBuffer[y * screenCols + x])) return 0;
+  }
+  return 1;
+}
+
 static int
 handleCommand_MacOSScreen(int command) {
   int textRows = brl.textRows > 0 ? brl.textRows : 1;
   int atTop = ses->winy == 0;
   int atBottom = ses->winy + textRows >= screenRows;
+  int cmd = command & BRL_MSK_CMD;
 
-  switch (command & BRL_MSK_CMD) {
+  // FWINLT/FWINRT wrap to the previous/next line at the edge of a row. On
+  // the first/last row they would bounce: scroll the history instead.
+  // The skip-blank-windows preference swaps each with its SKIP variant
+  // (as the core's toPreferredCommand does).
+  int skipBlank = 0;
+  switch (cmd) {
+    case BRL_CMD_FWINLTSKIP:
+    case BRL_CMD_FWINRTSKIP:
+      skipBlank = 1;
+      /* fall through */
+    case BRL_CMD_FWINLT:
+    case BRL_CMD_FWINRT:
+      if (prefs.skipBlankBrailleWindows) skipBlank = !skipBlank;
+      break;
+  }
+
+  switch (cmd) {
+    case BRL_CMD_FWINRT:
+    case BRL_CMD_FWINRTSKIP: {
+      if (historyTop < 0 || !atBottom) break;
+
+      int end = ses->winx + (int)textCount;
+      int atRowEnd = skipBlank ? isBlankRowSpan(end, screenCols)
+                               : (ses->winx + (int)fullWindowShift >= screenCols);
+      if (!atRowEnd) break;
+
+      if (scrollHistory(-1)) {
+        alert(ALERT_WRAP_DOWN);
+        ses->winx = 0;
+        return 1;
+      }
+      break;
+    }
+
+    case BRL_CMD_FWINLT:
+    case BRL_CMD_FWINLTSKIP: {
+      if (!atTop) break;
+
+      int atRowStart = skipBlank ? isBlankRowSpan(0, ses->winx)
+                                 : (ses->winx == 0);
+      if (!atRowStart) break;
+
+      if (scrollHistory(1)) {
+        alert(ALERT_WRAP_UP);
+        placeWindowAtRowEnd = skipBlank ? 2 : 1;
+        return 1;
+      }
+      break;
+    }
+  }
+
+  switch (cmd) {
     case BRL_CMD_LNUP:
     case BRL_CMD_PRDIFLN:
       if (atTop) return scrollHistory(1);
