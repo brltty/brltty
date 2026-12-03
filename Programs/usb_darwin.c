@@ -31,6 +31,7 @@
 #include <mach/mach_time.h>
 #include <fcntl.h>
 #include <pthread.h>
+#include <signal.h>
 
 #include "log.h"
 #include "io_usb.h"
@@ -188,6 +189,7 @@ usbDarwinAsyncIoThread (void *arg) {
 static int
 usbStartAsyncIoThread (UsbDeviceExtension *devx) {
   if (devx->asyncThreadActive) return 1;
+  devx->asyncShutdown = 0;  /* it may have been stopped by unsetInterface */
 
   if (pthread_mutex_init(&devx->queueLock, NULL) != 0) {
     logSystemError("USB queueLock init");
@@ -238,6 +240,7 @@ usbStopAsyncIoThread (UsbDeviceExtension *devx) {
   pthread_join(devx->asyncThread, NULL);
   pthread_cond_destroy(&devx->completionCond);
   pthread_mutex_destroy(&devx->queueLock);
+  devx->asyncRunloop = NULL;
   devx->asyncThreadActive = 0;
 }
 
@@ -349,6 +352,65 @@ acquireDeviceInterfaceMatching (uint16_t vendor, uint16_t product, UInt32 locati
 // Fusion use: USBDeviceReEnumerate with the capture flag tears down existing
 // bindings, then we re-acquire a fresh IOUSBDeviceInterface for the same
 // physical port (matched by locationID) before any other driver attaches.
+/* Captured devices are taken away from the kernel's HID driver (and so
+ * from VoiceOver) until they are explicitly released. A normal close does
+ * that (releaseCapturedDevice); if brltty dies on a fatal signal instead,
+ * this handler releases them on the way out, so that macOS re-enumerates
+ * the display and hands it back to VoiceOver. Best effort: the process is
+ * in an undefined state, but the release is a single IOKit call. */
+#define MAX_CAPTURED_DEVICES 8
+static IOUSBDeviceInterface500 **volatile capturedDevices[MAX_CAPTURED_DEVICES];
+
+static void
+releaseCapturedDevicesOnCrash (int signalNumber) {
+  for (int i = 0; i < MAX_CAPTURED_DEVICES; i += 1) {
+    IOUSBDeviceInterface500 **device = capturedDevices[i];
+
+    if (device) {
+      capturedDevices[i] = NULL;
+      (*device)->USBDeviceReEnumerate(device, kUSBReEnumerateReleaseDeviceMask);
+    }
+  }
+
+  /* SA_RESETHAND restored the default action: die as we would have. */
+  raise(signalNumber);
+}
+
+static void
+rememberCapturedDevice (IOUSBDeviceInterface500 **device) {
+  static int handlersInstalled = 0;
+
+  if (!handlersInstalled) {
+    static const int signals[] = {SIGSEGV, SIGBUS, SIGILL, SIGFPE, SIGABRT};
+    struct sigaction action;
+
+    memset(&action, 0, sizeof(action));
+    action.sa_handler = releaseCapturedDevicesOnCrash;
+    action.sa_flags = SA_RESETHAND | SA_NODEFER;
+    sigemptyset(&action.sa_mask);
+
+    for (size_t i = 0; i < ARRAY_COUNT(signals); i += 1) {
+      sigaction(signals[i], &action, NULL);
+    }
+
+    handlersInstalled = 1;
+  }
+
+  for (int i = 0; i < MAX_CAPTURED_DEVICES; i += 1) {
+    if (!capturedDevices[i]) {
+      capturedDevices[i] = device;
+      return;
+    }
+  }
+}
+
+static void
+forgetCapturedDevice (IOUSBDeviceInterface500 **device) {
+  for (int i = 0; i < MAX_CAPTURED_DEVICES; i += 1) {
+    if (capturedDevices[i] == device) capturedDevices[i] = NULL;
+  }
+}
+
 static int
 captureDevice (UsbDeviceExtension *devx) {
   if (devx->captured) return 1;
@@ -391,6 +453,7 @@ captureDevice (UsbDeviceExtension *devx) {
   devx->device = fresh;
   devx->locationID = locationID;
   devx->captured = 1;
+  rememberCapturedDevice(fresh);
   logMessage(LOG_NOTICE,
     "USB device captured: vendor=%04X product=%04X locationID=0x%08X",
     vendor, product, locationID);
@@ -401,6 +464,7 @@ static void
 releaseCapturedDevice (UsbDeviceExtension *devx) {
   if (!devx->captured) return;
   if (!devx->device) return;
+  forgetCapturedDevice(devx->device);
 
   IOReturn result = (*devx->device)->USBDeviceReEnumerate(
     devx->device, kUSBReEnumerateReleaseDeviceMask
@@ -471,7 +535,23 @@ unsetInterface (UsbDeviceExtension *devx) {
           }
         }
 
-        removeRunLoopSource(devx->runloopSource);
+        /* The aborted requests complete asynchronously, on the async
+         * I/O thread, and their callback dereferences the endpoint. The
+         * endpoints are freed right after the interface is closed (see
+         * usbCloseDevice), so detach the event source from the run loop
+         * it was added to, then stop and join that thread: a callback
+         * already running finishes while the endpoints still exist, and
+         * no further one can run. (A request whose completion is dropped
+         * that way leaks one packet-sized buffer, at close only.) */
+        if (devx->asyncRunloop) {
+          CFRunLoopRemoveSource(devx->asyncRunloop, devx->runloopSource, kCFRunLoopDefaultMode);
+          usbStopAsyncIoThread(devx);
+        } else {
+          removeRunLoopSource(devx->runloopSource);
+        }
+
+        CFRelease(devx->runloopSource);
+        devx->runloopSource = NULL;
       }
 
       result = (*devx->interface)->USBInterfaceClose(devx->interface);
