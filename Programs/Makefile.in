@@ -1326,7 +1326,7 @@ install-api-manpages: install-man3-directory
 
 install-api-key:
 	file=$(sysconfdir)/$(API_AUTHFILE) && \
-	if test ! -f $$file -a -w $(sysconfdir) -a -z "$(INSTALL_ROOT)"; \
+	if test ! -s $$file -a -w $(sysconfdir) -a -z "$(INSTALL_ROOT)"; \
 	then $(SRC_TOP)brltty-genkey -f $$file; fi
 
 install-api-commands: all-brltty-clip install-program-directory

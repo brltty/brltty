@@ -33,17 +33,25 @@ END_OF_PROGRAM_USAGE_PURPOSE
 addProgramOption f string.path keyFile "the BrlAPI key file" "${defaultKeyFile}"
 parseProgramArguments "${@}"
 
+# A failed attempt must not end the script (set -e is in effect): fall
+# through to the next mechanism. A mechanism that "succeeds" without
+# writing anything doesn't count either - BrlAPI rejects an empty key.
 try() {
-   ("${@}"; exit "${?}") 2>/dev/null && {
+   if ("${@}"; exit "${?}") 2>/dev/null && [ -s "${keyFile}" ]
+   then
       logTask "key generated"
       exit 0
-   }
+   fi
+
+   return 0
 }
 
 [ -n "${keyFile}" ] || keyFile="${defaultKeyFile}"
 
-logNote "trying mcookie"
-try mcookie >"${keyFile}"
+command -v mcookie >/dev/null 2>&1 && {
+   logNote "trying mcookie"
+   try mcookie >"${keyFile}"
+}
 
 for device in "/dev/urandom" "/dev/random"
 do
