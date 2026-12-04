@@ -83,6 +83,15 @@ AC_PREFIX_DEFAULT([])
 AC_CONFIG_AUX_DIR([acdir])
 AC_CANONICAL_TARGET
 
+case "${host_os}"
+in
+   darwin*)
+      # The default (no prefix) installs into /bin, /etc, /lib, etc, which
+      # are on macOS's read-only system volume.
+      test "${prefix}" = "NONE" && prefix="/usr/local"
+      ;;
+esac
+
 brltty_default_execute_root="/${PACKAGE_TARNAME}-${PACKAGE_VERSION}"
 BRLTTY_ARG_WITH(
    [execute-root], [DIRECTORY],
