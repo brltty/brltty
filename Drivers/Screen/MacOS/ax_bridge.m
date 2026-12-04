@@ -1074,6 +1074,46 @@ lookupVKForChar(UniChar ch, CGKeyCode *outKeycode, int *outNeedsShift) {
     return 0;
 }
 
+/* Command shortcuts are menu key equivalents, and an application that isn't
+ * active has no key window for them to act on: Cmd+T posted to a terminal
+ * in the background makes Terminal.app open a new window (and come to the
+ * front) instead of a tab. So bring the target to the front first, with
+ * the window being shown on the braille display raised, and wait until it
+ * is active. Returns 0 if it didn't get there in time (the caller then
+ * posts to the pid, as before). */
+#define BRING_TO_FRONT_TIMEOUT_MS 500
+#define BRING_TO_FRONT_POLL_MS 10
+
+static int
+bringToFront(pid_t pid) {
+    int ok = 0;
+    @autoreleasepool {
+        AXUIElementRef appEl = AXUIElementCreateApplication(pid);
+        if (!appEl) return 0;
+
+        AXUIElementRef window = copyAppWindow(appEl);
+        if (window) {
+            AXUIElementPerformAction(window, kAXRaiseAction);
+            AXUIElementSetAttributeValue(window, kAXMainAttribute, kCFBooleanTrue);
+            CFRelease(window);
+        }
+        AXUIElementSetAttributeValue(appEl, kAXFrontmostAttribute, kCFBooleanTrue);
+        CFRelease(appEl);
+
+        for (int waited = 0; waited <= BRING_TO_FRONT_TIMEOUT_MS; waited += BRING_TO_FRONT_POLL_MS) {
+            NSRunningApplication *front = frontmostApplication();
+            if (front && front.processIdentifier == pid) {
+                ok = 1;
+                break;
+            }
+            usleep(BRING_TO_FRONT_POLL_MS * 1000);
+        }
+    }
+
+    axDebugLog("bring to front pid=%d: %s\n", pid, ok ? "ok" : "timed out");
+    return ok;
+}
+
 int
 ax_post_key(uint32_t key) {
     uint32_t value = key & BR_CHAR_MASK;
@@ -1167,6 +1207,7 @@ ax_post_key(uint32_t key) {
          * events are posted straight to its pid instead, so they don't
          * land in whatever app is frontmost. */
         pid_t pid = backgroundTargetPid();
+        if (pid > 0 && (flags & kCGEventFlagMaskCommand) && bringToFront(pid)) pid = 0;
         if (flags) postModifierKeys(src, flags, /*down=*/true, pid);
         postKeyboardEvent(down, pid);
         postKeyboardEvent(up, pid);
