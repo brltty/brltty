@@ -602,6 +602,27 @@ scrollHistory(int lines) {
   return 1;
 }
 
+// Move the view back into the history (direction -1) or forward (+1) until
+// the row the braille window is on shows a line that differs from the one
+// it shows now, as the core does for PRDIFLN/NXDIFLN on the screen itself.
+// Going forward with nothing different left in the history returns to the
+// live screen (the core then goes on with the search there).
+static int
+scrollHistoryToDifferentLine(int direction) {
+  if (viewTop < 0 || liveTop < 0) return 0;
+
+  int line = viewTop + ses->winy;
+  int limit = (direction < 0) ? ses->winy : (liveTop + ses->winy);
+  int found = ax_find_different_line(line, direction, limit);
+
+  if (found < 0) {
+    if (direction > 0) return scrollHistory(viewTop - liveTop);
+    return 0;
+  }
+
+  return scrollHistory(line - found);
+}
+
 // Whether the row the braille window is on holds only blanks in
 // [from, to).
 static int
@@ -675,10 +696,15 @@ handleCommand_MacOSScreen(int command) {
     }
   }
 
+  // The skip-identical-lines preference swaps LNUP/LNDN with
+  // PRDIFLN/NXDIFLN (as the core's toPreferredCommand does).
+  int toDifferentLine = (cmd == BRL_CMD_PRDIFLN) || (cmd == BRL_CMD_NXDIFLN);
+  if (prefs.skipIdenticalLines) toDifferentLine = !toDifferentLine;
+
   switch (cmd) {
     case BRL_CMD_LNUP:
     case BRL_CMD_PRDIFLN:
-      if (atTop) return scrollHistory(1);
+      if (atTop) return toDifferentLine ? scrollHistoryToDifferentLine(-1) : scrollHistory(1);
       break;
 
     case BRL_CMD_WINUP:
@@ -687,7 +713,9 @@ handleCommand_MacOSScreen(int command) {
 
     case BRL_CMD_LNDN:
     case BRL_CMD_NXDIFLN:
-      if (historyTop >= 0 && atBottom) return scrollHistory(-1);
+      if (historyTop >= 0 && atBottom) {
+        return toDifferentLine ? scrollHistoryToDifferentLine(1) : scrollHistory(-1);
+      }
       break;
 
     case BRL_CMD_WINDN:
