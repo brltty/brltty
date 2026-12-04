@@ -1825,6 +1825,62 @@ snapshotTerminalScreen(AXUIElementRef ta, int anchorTop, NSMutableString *out,
     return 1;
 }
 
+// The text of one of a terminal-style text area's lines, without its
+// trailing blanks; empty past the last line of text.
+static NSString *
+copyTrimmedLineText(AXUIElementRef ta, int line) {
+    CFRange range;
+    if (!copyLineRange(ta, line, &range)) return @"";
+
+    NSString *text = nil;
+    AXValueRef rangeRef = AXValueCreate(kAXValueCFRangeType, &range);
+    CFTypeRef textCF = NULL;
+    if (AXUIElementCopyParameterizedAttributeValue(ta, kAXStringForRangeParameterizedAttribute,
+                                                   rangeRef, &textCF) == kAXErrorSuccess && textCF) {
+        if (CFGetTypeID(textCF) == CFStringGetTypeID()) text = [(NSString *)textCF autorelease];
+        else CFRelease(textCF);
+    }
+    CFRelease(rangeRef);
+    if (!text) return @"";
+
+    NSCharacterSet *blanks = [NSCharacterSet whitespaceAndNewlineCharacterSet];
+    NSUInteger end = text.length;
+    while (end > 0 && [blanks characterIsMember:[text characterAtIndex:end - 1]]) end -= 1;
+    return [text substringToIndex:end];
+}
+
+#define AX_MAX_IDENTICAL_LINES 5000
+
+int
+ax_find_different_line(int line, int direction, int limit) {
+    int result = -1;
+    if (direction == 0) return -1;
+
+    @autoreleasepool {
+        NSRunningApplication *app = targetApplication();
+        if (!app) return -1;
+
+        AXUIElementRef appEl = AXUIElementCreateApplication(app.processIdentifier);
+        AXUIElementRef ta = copyAppTextContainer(appEl);
+        if (ta) {
+            NSString *reference = copyTrimmedLineText(ta, line);
+            int count = 0;
+
+            for (int l = line + direction;
+                 (direction < 0 ? l >= limit : l <= limit) && count < AX_MAX_IDENTICAL_LINES;
+                 l += direction, count += 1) {
+                if (![copyTrimmedLineText(ta, l) isEqualToString:reference]) {
+                    result = l;
+                    break;
+                }
+            }
+            CFRelease(ta);
+        }
+        CFRelease(appEl);
+    }
+    return result;
+}
+
 size_t
 ax_snapshot_lines(char *out_buf, size_t out_len,
                   int *out_row, int *out_col,

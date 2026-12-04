@@ -58,6 +58,15 @@ static int screenCapacity = 0;
 static int cursorRow = 0;  // -1 when the cursor isn't on the screen
 static int cursorCol = 0;
 
+/* The cursor position given to the core. While the history is shown it
+ * stays where it was on the live screen: scrolling the view moves the
+ * cursor's row (or takes it off the rows shown), and the core's cursor
+ * tracking would take that for a motion and pull the braille window back
+ * to it, e.g. right after clearing the screen, when the prompt is on the
+ * first row. */
+static int reportedCursorX = 0;
+static int reportedCursorY = 0;
+
 /* History (virtual scroll). The screen is normally the terminal's live
  * screen, row for row. Moving up past its first row scrolls back into the
  * terminal's history instead of bouncing: historyTop then holds the
@@ -248,6 +257,8 @@ construct_MacOSScreen(void) {
   }
   cursorRow = 0;
   cursorCol = 0;
+  reportedCursorX = 0;
+  reportedCursorY = 0;
   lastFingerprint[0] = '\0';
 
   screenRows = SCREEN_MIN_ROWS;
@@ -361,6 +372,18 @@ refresh_MacOSScreen(void) {
     if (newCols > SCREEN_MAX_COLUMNS) newCols = SCREEN_MAX_COLUMNS;
   }
 
+  // In the history, the cursor position given to the core doesn't move (see
+  // reportedCursorX): keep its cell on the screen, which may have fewer
+  // rows (the blank ones at the bottom aren't shown when the cursor isn't)
+  // or columns, rather than move it, which the core would take for a
+  // cursor motion and follow.
+  if (historyTop >= 0) {
+    if (reportedCursorY >= newRows) newRows = reportedCursorY + 1;
+    if (reportedCursorX >= newCols) newCols = reportedCursorX + 1;
+    if (newRows > SCREEN_MAX_ROWS) newRows = SCREEN_MAX_ROWS;
+    if (newCols > SCREEN_MAX_COLUMNS) newCols = SCREEN_MAX_COLUMNS;
+  }
+
   screenRows = newRows;
   screenCols = newCols;
   ensureBufferCapacity(newRows, newCols);
@@ -379,6 +402,15 @@ refresh_MacOSScreen(void) {
   }
   cursorRow = row;
   cursorCol = col;
+
+  if (historyTop < 0) {
+    reportedCursorX = row >= 0 ? col : 0;
+    reportedCursorY = row >= 0 ? row : 0;
+  } else {
+    // Only past the largest screen there is.
+    if (reportedCursorY >= screenRows) reportedCursorY = screenRows - 1;
+    if (reportedCursorX >= screenCols) reportedCursorX = screenCols - 1;
+  }
 
   if (placeWindowAtRowEnd) {
     int y = ses->winy;
@@ -451,9 +483,9 @@ describe_MacOSScreen(ScreenDescription *desc) {
 
   desc->cols = screenCols;
   desc->rows = screenRows;
-  desc->posx = cursorRow >= 0 ? cursorCol : 0;
-  desc->posy = cursorRow >= 0 ? cursorRow : 0;
-  desc->hasCursor = cursorRow >= 0;
+  desc->posx = reportedCursorX;
+  desc->posy = reportedCursorY;
+  desc->hasCursor = historyTop < 0 && cursorRow >= 0;
   desc->quality = SCQ_FAIR;
 }
 
@@ -570,6 +602,27 @@ scrollHistory(int lines) {
   return 1;
 }
 
+// Move the view back into the history (direction -1) or forward (+1) until
+// the row the braille window is on shows a line that differs from the one
+// it shows now, as the core does for PRDIFLN/NXDIFLN on the screen itself.
+// Going forward with nothing different left in the history returns to the
+// live screen (the core then goes on with the search there).
+static int
+scrollHistoryToDifferentLine(int direction) {
+  if (viewTop < 0 || liveTop < 0) return 0;
+
+  int line = viewTop + ses->winy;
+  int limit = (direction < 0) ? ses->winy : (liveTop + ses->winy);
+  int found = ax_find_different_line(line, direction, limit);
+
+  if (found < 0) {
+    if (direction > 0) return scrollHistory(viewTop - liveTop);
+    return 0;
+  }
+
+  return scrollHistory(line - found);
+}
+
 // Whether the row the braille window is on holds only blanks in
 // [from, to).
 static int
@@ -643,10 +696,15 @@ handleCommand_MacOSScreen(int command) {
     }
   }
 
+  // The skip-identical-lines preference swaps LNUP/LNDN with
+  // PRDIFLN/NXDIFLN (as the core's toPreferredCommand does).
+  int toDifferentLine = (cmd == BRL_CMD_PRDIFLN) || (cmd == BRL_CMD_NXDIFLN);
+  if (prefs.skipIdenticalLines) toDifferentLine = !toDifferentLine;
+
   switch (cmd) {
     case BRL_CMD_LNUP:
     case BRL_CMD_PRDIFLN:
-      if (atTop) return scrollHistory(1);
+      if (atTop) return toDifferentLine ? scrollHistoryToDifferentLine(-1) : scrollHistory(1);
       break;
 
     case BRL_CMD_WINUP:
@@ -655,7 +713,9 @@ handleCommand_MacOSScreen(int command) {
 
     case BRL_CMD_LNDN:
     case BRL_CMD_NXDIFLN:
-      if (historyTop >= 0 && atBottom) return scrollHistory(-1);
+      if (historyTop >= 0 && atBottom) {
+        return toDifferentLine ? scrollHistoryToDifferentLine(1) : scrollHistory(-1);
+      }
       break;
 
     case BRL_CMD_WINDN:

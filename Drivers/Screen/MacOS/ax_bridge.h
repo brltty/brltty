@@ -136,6 +136,12 @@ size_t ax_snapshot_lines(char *out_buf, size_t out_len,
                          int *out_row, int *out_col,
                          int anchor_top, int *out_top, int *out_live_top);
 
+// In the target's terminal-style text area: the nearest line from `line`,
+// going `direction` (-1 up, +1 down) no further than `limit`, whose text
+// differs from that of `line` (trailing blanks ignored). -1 if there is
+// none, or if the text can't be read.
+int ax_find_different_line(int line, int direction, int limit);
+
 #ifdef __cplusplus
 }
 #endif
