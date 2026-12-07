@@ -1999,6 +1999,7 @@ test "${prefix}" = "NONE" && prefix=""
 original_exec_prefix="${exec_prefix}"
 test "${exec_prefix}" = "NONE" && exec_prefix="${prefix}"
 BRLTTY_VAR_EXPAND([brltty_reference_directory], [${execute_root}${program_directory}])
+AC_SUBST([PROGRAM_DIRECTORY], [${brltty_reference_directory}])
 
 BRLTTY_DEFINE_DIRECTORY([LOCALE_DIRECTORY], [${execute_root}${localedir}],
                         [Define this to be a string containing the path to the locale directory.])
@@ -2059,6 +2060,7 @@ AC_CONFIG_FILES([
    Bindings/Lisp/brlapi.asd
    Bindings/Lisp/brlapi_config.lisp
    Bindings/Python/setup.py
+   Autostart/Launchd/app.brltty.brltty.plist
    Autostart/Systemd/brltty@.service
    Autostart/Systemd/tmpfiles
    Autostart/Udev/usb-template.rules
