@@ -58,6 +58,7 @@
 #include "async_event.h"
 #include "async_signal.h"
 #include "async_task.h"
+#include "thread.h"
 
 #include "brl_cmds.h"
 #include "timing.h"
@@ -1437,25 +1438,45 @@ exitSessions (void *data) {
   deallocateSessionEntries();
 }
 
+/* Core tasks are scheduled by other threads (e.g. the BrlAPI server) and run
+ * on the main thread. The lock keeps the event from being discarded while
+ * another thread is adding a task to it. Once the core tasks have been
+ * stopped, a thread still awaiting one gives up instead of waiting forever:
+ * the main thread, which is shutting down, would never run it (and might be
+ * waiting for that very thread to finish).
+ */
+static CriticalSectionLock coreTaskLock = CRITICAL_SECTION_LOCK_INITIALIZER;
 static AsyncEvent *addCoreTaskEvent = NULL;
+static volatile int coreTasksStopped = 0;
 
 static int
 startCoreTasks (void) {
+  int started = 1;
+  enterCriticalSection(&coreTaskLock);
+
   if (!addCoreTaskEvent) {
-    if (!(addCoreTaskEvent = asyncNewAddTaskEvent())) {
-      return 0;
+    if ((addCoreTaskEvent = asyncNewAddTaskEvent())) {
+      coreTasksStopped = 0;
+    } else {
+      started = 0;
     }
   }
 
-  return 1;
+  leaveCriticalSection(&coreTaskLock);
+  return started;
 }
 
 static void
 stopCoreTasks (void) {
+  enterCriticalSection(&coreTaskLock);
+  coreTasksStopped = 1;
+
   if (addCoreTaskEvent) {
     asyncDiscardEvent(addCoreTaskEvent);
     addCoreTaskEvent = NULL;
   }
+
+  leaveCriticalSection(&coreTaskLock);
 }
 
 static void
@@ -1478,6 +1499,13 @@ typedef struct {
 ASYNC_TASK_CALLBACK(handleCoreTask) {
   CoreTaskData *ctd = data;
 
+  if (coreTasksStopped) {
+    /* A thread awaiting this task may have given up: its data may be gone. */
+    logCoreTaskAction(ctd->run.callback, "abandoned");
+    if (!ctd->wait.event) free(ctd);
+    return;
+  }
+
   {
     CoreTaskCallback *callback = ctd->run.callback;
     logCoreTaskAction(callback, "starting");
@@ -1487,13 +1515,19 @@ ASYNC_TASK_CALLBACK(handleCoreTask) {
 
   {
     AsyncEvent *event = ctd->wait.event;
-    if (event) asyncSignalEvent(event, ctd);
+
+    if (event) {
+      asyncSignalEvent(event, ctd);
+    } else {
+      /* Nobody is waiting: the task's data is the main thread's to free. */
+      free(ctd);
+    }
   }
 }
 
 ASYNC_CONDITION_TESTER(testCoreTaskFinished) {
   CoreTaskData *ctd = data;
-  return ctd->wait.finished;
+  return ctd->wait.finished || coreTasksStopped;
 }
 
 ASYNC_EVENT_CALLBACK(setCoreTaskFinished) {
@@ -1504,44 +1538,60 @@ ASYNC_EVENT_CALLBACK(setCoreTaskFinished) {
 int
 runCoreTask (CoreTaskCallback *callback, void *data, int wait) {
   int wasScheduled = 0;
+  CoreTaskData *ctd;
 
-  if (addCoreTaskEvent) {
-    CoreTaskData *ctd;
+  if ((ctd = malloc(sizeof(*ctd)))) {
+    memset(ctd, 0, sizeof(*ctd));
 
-    if ((ctd = malloc(sizeof(*ctd)))) {
-      memset(ctd, 0, sizeof(*ctd));
+    ctd->run.callback = callback;
+    ctd->run.data = data;
 
-      ctd->run.callback = callback;
-      ctd->run.data = data;
+    ctd->wait.event = NULL;
+    ctd->wait.finished = 0;
 
-      ctd->wait.event = NULL;
-      ctd->wait.finished = 0;
+    if (!wait || (ctd->wait.event = asyncNewEvent(setCoreTaskFinished, NULL))) {
+      enterCriticalSection(&coreTaskLock);
 
-      if (!wait || (ctd->wait.event = asyncNewEvent(setCoreTaskFinished, NULL))) {
+      if (addCoreTaskEvent) {
         logCoreTaskAction(callback, "scheduling");
-
-        if (asyncAddTask(addCoreTaskEvent, handleCoreTask, ctd)) {
-          wasScheduled = 1;
-
-          if (wait) {
-            logCoreTaskAction(callback, "awaiting");
-            asyncWaitFor(testCoreTaskFinished, ctd);
-            logCoreTaskAction(callback, "completed");
-          }
-        }
-
-        {
-          AsyncEvent *event = ctd->wait.event;
-          if (event) asyncDiscardEvent(event);
-        }
+        if (asyncAddTask(addCoreTaskEvent, handleCoreTask, ctd)) wasScheduled = 1;
+      } else if (coreTasksStopped) {
+        logCoreTaskAction(callback, "not scheduling (core tasks stopped)");
+      } else {
+        logMessage(LOG_ERR, "core tasks not started");
       }
 
-      free(ctd);
-    } else {
-      logMallocError();
+      leaveCriticalSection(&coreTaskLock);
+
+      if (wasScheduled && wait) {
+        logCoreTaskAction(callback, "awaiting");
+
+        while (!asyncAwaitCondition(CORE_TASK_STOP_CHECK_INTERVAL, testCoreTaskFinished, ctd));
+
+        if (!ctd->wait.finished) {
+          /* The core tasks were stopped first. The main thread might still
+           * come across the task: keep its data and event (it is shutting
+           * down anyway), and report that the task did not run.
+           */
+          logCoreTaskAction(callback, "abandoned awaiting");
+          return 0;
+        }
+
+        logCoreTaskAction(callback, "completed");
+      }
+
+      /* Not awaited: the main thread frees the task's data once it has run. */
+      if (wasScheduled && !wait) return wasScheduled;
+
+      {
+        AsyncEvent *event = ctd->wait.event;
+        if (event) asyncDiscardEvent(event);
+      }
     }
+
+    free(ctd);
   } else {
-    logMessage(LOG_ERR, "core tasks not started");
+    logMallocError();
   }
 
   return wasScheduled;
