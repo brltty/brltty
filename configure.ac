@@ -571,7 +571,9 @@ in
       ;;
    cygwin*|mingw*)
       brltty_mklib_ld_make="-shared"
-      brltty_mklib_ld_options="--out-implib implib.a --output-def lib.def -soname"
+      # A DLL has no soname, and lld rejects the option for this target.
+      brltty_mklib_ld_options="--out-implib implib.a --output-def lib.def"
+      brltty_mklib_ld_name=""
       ;;
    msdos*)
       brltty_mklib_ld_make="not_supported_on_msdos"
@@ -589,9 +591,9 @@ in
 esac
 if test "${GCC}" = "yes"
 then
-   brltty_cv_prog_mklib="\$(CC) \$(LDFLAGS) ${brltty_mklib_gcc_make=-shared} BRLTTY_OPTIONS_LD2CC([${brltty_mklib_ld_options+${brltty_mklib_ld_options} <name>}]) -o"
+   brltty_cv_prog_mklib="\$(CC) \$(LDFLAGS) ${brltty_mklib_gcc_make=-shared} BRLTTY_OPTIONS_LD2CC([${brltty_mklib_ld_options+${brltty_mklib_ld_options}${brltty_mklib_ld_name- <name>}}]) -o"
 else
-   brltty_cv_prog_mklib="\$(LD) \$(LDFLAGS) ${brltty_mklib_ld_make} ${brltty_mklib_ld_options+${brltty_mklib_ld_options} <name>} -o"
+   brltty_cv_prog_mklib="\$(LD) \$(LDFLAGS) ${brltty_mklib_ld_make} ${brltty_mklib_ld_options+${brltty_mklib_ld_options}${brltty_mklib_ld_name- <name>}} -o"
 fi])
 AC_SUBST([MKLIB], ["${brltty_cv_prog_mklib}"])
 
