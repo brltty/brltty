@@ -740,7 +740,7 @@ brl_construct (BrailleDisplay *brl, char **parameters, const char *device) {
         logMessage(LOG_DEBUG, "Seika Protocol: %s", protocol->name);
         logMessage(LOG_DEBUG, "Seika Size: %u", response.fields.identity.cellCount);
 
-        brl->textColumns = response.fields.identity.cellCount;
+        brl->textColumns = MIN(response.fields.identity.cellCount, ARRAY_COUNT(textCells));
         keyCount = response.fields.identity.keyCount;
         routingCount = response.fields.identity.routingCount;
 
@@ -765,7 +765,9 @@ brl_destruct (BrailleDisplay *brl) {
 
 static int
 brl_writeWindow (BrailleDisplay *brl, const wchar_t *text) {
-  if (cellsHaveChanged(textCells, brl->buffer, brl->textColumns, NULL, NULL, &forceRewrite)) {
+  size_t count = MIN(brl->textColumns, ARRAY_COUNT(textCells));
+
+  if (cellsHaveChanged(textCells, brl->buffer, count, NULL, NULL, &forceRewrite)) {
     if (!protocol->writeCells(brl)) return 0;
   }
 

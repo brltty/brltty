@@ -538,6 +538,7 @@ getCellCount_serial (BrailleDisplay *brl, unsigned int *count) {
   );
 
   if (!probed) return 0;
+  if (!response.data.data) return 0;
   *count = response.data.data;
   return 1;
 }
@@ -889,7 +890,13 @@ getCellCount (BrailleDisplay *brl, unsigned int *count) {
     logMessage(LOG_CATEGORY(BRAILLE_DRIVER), "unknown cell count");
     return 0;
   }
-
+  
+  if (*count > MAXIMUM_CELL_COUNT) {
+    logMessage(LOG_WARNING, "cell count %u exceeds maximum %u; clamping",
+               *count, MAXIMUM_CELL_COUNT);
+    *count = MAXIMUM_CELL_COUNT;
+  }
+  
   return 1;
 }
 
@@ -1091,7 +1098,7 @@ brl_destruct (BrailleDisplay *brl) {
 
 static int
 brl_writeWindow (BrailleDisplay *brl, const wchar_t *text) {
-  size_t count = brl->textColumns * brl->textRows;
+  size_t count = MIN(brl->textColumns * brl->textRows, MAXIMUM_CELL_COUNT);
 
   if (cellsHaveChanged(brl->data->previousCells, brl->buffer, count, NULL, NULL, NULL)) {
     if (!writeCells(brl)) return 0;
