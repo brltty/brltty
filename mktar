@@ -59,6 +59,10 @@ set -e
 cp -p -r -- "${sourceRoot}" "${archiveName}"
 cd "${archiveName}"
 
+# Only files which are tracked by git belong in the archive. Remove all
+# others (build results, local notes, symbolic links to local paths).
+[ ! -e .git ] || git clean -d -f -q -x
+
 "${sourceRoot}/getrevid" "${sourceRoot}" >REVISION
 ./autogen
 ./configure --quiet "${configureOptions[@]}"
