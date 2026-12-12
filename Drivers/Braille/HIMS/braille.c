@@ -538,6 +538,7 @@ getCellCount_serial (BrailleDisplay *brl, unsigned int *count) {
   );
 
   if (!probed) return 0;
+  if (!response.data.data) return 0;
   *count = response.data.data;
   return 1;
 }
@@ -887,6 +888,15 @@ getCellCount (BrailleDisplay *brl, unsigned int *count) {
     logMessage(LOG_CATEGORY(BRAILLE_DRIVER), "default cell count: %u", *count);
   } else {
     logMessage(LOG_CATEGORY(BRAILLE_DRIVER), "unknown cell count");
+    return 0;
+  }
+
+  if (*count > MAXIMUM_CELL_COUNT) {
+    logMessage(LOG_WARNING,
+      "too many cells: %u > %u",
+      *count, MAXIMUM_CELL_COUNT
+    );
+
     return 0;
   }
 
