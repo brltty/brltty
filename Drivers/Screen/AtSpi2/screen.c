@@ -540,10 +540,24 @@ static int getHasTextInterface(const char *sender, const char *path) {
     return 0;
 
   dbus_message_iter_init(reply, &iter);
+  if (dbus_message_iter_get_arg_type (&iter) != DBUS_TYPE_ARRAY)
+  {
+    logMessage(LOG_CATEGORY(SCREEN_DRIVER),
+               "unexpected signature %s while getting interfaces",
+               dbus_message_get_signature(reply));
+    goto out;
+  }
   dbus_message_iter_recurse (&iter, &iter_array);
   while (dbus_message_iter_get_arg_type (&iter_array) != DBUS_TYPE_INVALID)
   {
     const char *iface;
+    if (dbus_message_iter_get_arg_type (&iter_array) != DBUS_TYPE_STRING)
+    {
+      logMessage(LOG_CATEGORY(SCREEN_DRIVER),
+                 "unexpected element type %c in interface list",
+                 dbus_message_iter_get_arg_type (&iter_array));
+      break;
+    }
     dbus_message_iter_get_basic (&iter_array, &iface);
 
     if (!strcmp (iface, "org.a11y.atspi.Text"))
@@ -845,9 +859,30 @@ static int checkActiveParent(const char *sender, const char *path) {
 
   dbus_message_iter_init (reply, &iter);
   dbus_message_iter_recurse (&iter, &iter_variant);
+  if (dbus_message_iter_get_arg_type (&iter_variant) != DBUS_TYPE_STRUCT)
+  {
+    logMessage(LOG_CATEGORY(SCREEN_DRIVER),
+               "unexpected parent variant type: %c",
+               dbus_message_iter_get_arg_type (&iter_variant));
+    goto out;
+  }
   dbus_message_iter_recurse (&iter_variant, &iter_struct);
+  if (dbus_message_iter_get_arg_type (&iter_struct) != DBUS_TYPE_STRING)
+  {
+    logMessage(LOG_CATEGORY(SCREEN_DRIVER),
+               "unexpected element type %c in active object sender",
+               dbus_message_iter_get_arg_type (&iter_struct));
+    goto out;
+  }
   dbus_message_iter_get_basic (&iter_struct, &sender);
   dbus_message_iter_next (&iter_struct);
+  if (dbus_message_iter_get_arg_type (&iter_struct) != DBUS_TYPE_OBJECT_PATH)
+  {
+    logMessage(LOG_CATEGORY(SCREEN_DRIVER),
+               "unexpected element type %c in active object path",
+               dbus_message_iter_get_arg_type (&iter_struct));
+    goto out;
+  }
   dbus_message_iter_get_basic (&iter_struct, &path);
 
   states = getState(sender, path);
@@ -931,8 +966,24 @@ static int recurseFindTerm(const char *sender, const char *path, int active, int
     struct pathList *cur;
 
     dbus_message_iter_recurse (&iter_array, &iter_struct);
+    if (dbus_message_iter_get_arg_type (&iter_struct) != DBUS_TYPE_STRING)
+    {
+      logMessage(LOG_CATEGORY(SCREEN_DRIVER),
+                 "unexpected element type %c in active object sender",
+                 dbus_message_iter_get_arg_type (&iter_struct));
+      dbus_message_iter_next (&iter_array);
+      continue;
+    }
     dbus_message_iter_get_basic (&iter_struct, &childsender);
     dbus_message_iter_next (&iter_struct);
+    if (dbus_message_iter_get_arg_type (&iter_struct) != DBUS_TYPE_OBJECT_PATH)
+    {
+      logMessage(LOG_CATEGORY(SCREEN_DRIVER),
+                 "unexpected element type %c in active object path",
+                 dbus_message_iter_get_arg_type (&iter_struct));
+      dbus_message_iter_next (&iter_array);
+      continue;
+    }
     dbus_message_iter_get_basic (&iter_struct, &childpath);
 
     /* Make sure that the child is not the same as an ancestor, to avoid
