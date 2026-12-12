@@ -730,25 +730,39 @@ brl_construct (BrailleDisplay *brl, char **parameters, const char *device) {
     while ((protocol = *protocolAddress++)) {
       InputPacket response;
 
-      logMessage(LOG_DEBUG, "trying protocol %s", protocol->name);
+      logMessage(LOG_CATEGORY(BRAILLE_DRIVER), "trying protocol %s", protocol->name);
       protocol->initializeData();
 
       if (probeBrailleDisplay(brl, 2, NULL, 200,
                               protocol->writeIdentifyRequest,
                               readPacket, &response, sizeof(response.bytes),
                               isIdentityResponse)) {
-        logMessage(LOG_DEBUG, "Seika Protocol: %s", protocol->name);
-        logMessage(LOG_DEBUG, "Seika Size: %u", response.fields.identity.cellCount);
+        logMessage(LOG_CATEGORY(BRAILLE_DRIVER), "Seika Protocol: %s", protocol->name);
 
-        brl->textColumns = response.fields.identity.cellCount;
-        keyCount = response.fields.identity.keyCount;
-        routingCount = response.fields.identity.routingCount;
+        size_t cellCount = response.fields.identity.cellCount;
+        size_t maximumCells = ARRAY_COUNT(textCells);
 
-        setBrailleKeyTable(brl, protocol->keyTableDefinition);
-        makeOutputTable(dotsTable_ISO11548_1);
+        if (cellCount <= maximumCells) {
+          logMessage(LOG_CATEGORY(BRAILLE_DRIVER),
+            "cell count: %"PRIsize,
+            cellCount
+          );
 
-        forceRewrite = 1;
-        return 1;
+          brl->textColumns = cellCount;
+          keyCount = response.fields.identity.keyCount;
+          routingCount = response.fields.identity.routingCount;
+
+          setBrailleKeyTable(brl, protocol->keyTableDefinition);
+          makeOutputTable(dotsTable_ISO11548_1);
+
+          forceRewrite = 1;
+          return 1;
+        } else {
+          logMessage(LOG_CATEGORY(BRAILLE_DRIVER),
+            "too many cells: %"PRIsize " > %"PRIsize,
+            cellCount, maximumCells
+          );
+        }
       }
     }
 
