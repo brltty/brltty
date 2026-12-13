@@ -551,6 +551,7 @@ AC_CACHE_CHECK([for shared object creation command], [brltty_cv_prog_make_object
 AC_SUBST([MKSHR], ["${brltty_cv_prog_make_object_shared}"])
 
 AC_CACHE_CHECK([for dynamic library creation command], [brltty_cv_prog_mklib], [dnl
+brltty_mklib_so_name=" <name>"
 case "${host_os}"
 in
    linux*|gnu*|openbsd*|freebsd*|kfreebsd*|netbsd*|*qnx*|elf*|haiku*)
@@ -573,7 +574,7 @@ in
       brltty_mklib_ld_make="-shared"
       # A DLL has no soname, and lld rejects the option for this target.
       brltty_mklib_ld_options="--out-implib implib.a --output-def lib.def"
-      brltty_mklib_ld_name=""
+      unset brltty_mklib_so_name
       ;;
    msdos*)
       brltty_mklib_ld_make="not_supported_on_msdos"
@@ -591,9 +592,9 @@ in
 esac
 if test "${GCC}" = "yes"
 then
-   brltty_cv_prog_mklib="\$(CC) \$(LDFLAGS) ${brltty_mklib_gcc_make=-shared} BRLTTY_OPTIONS_LD2CC([${brltty_mklib_ld_options+${brltty_mklib_ld_options}${brltty_mklib_ld_name- <name>}}]) -o"
+   brltty_cv_prog_mklib="\$(CC) \$(LDFLAGS) ${brltty_mklib_gcc_make=-shared} BRLTTY_OPTIONS_LD2CC([${brltty_mklib_ld_options+${brltty_mklib_ld_options}${brltty_mklib_so_name+ ${brltty_mklib_so_name}}}]) -o"
 else
-   brltty_cv_prog_mklib="\$(LD) \$(LDFLAGS) ${brltty_mklib_ld_make} ${brltty_mklib_ld_options+${brltty_mklib_ld_options}${brltty_mklib_ld_name- <name>}} -o"
+   brltty_cv_prog_mklib="\$(LD) \$(LDFLAGS) ${brltty_mklib_ld_make} ${brltty_mklib_ld_options+${brltty_mklib_ld_options}${brltty_mklib_so_name+ ${brltty_mklib_so_name}}} -o"
 fi])
 AC_SUBST([MKLIB], ["${brltty_cv_prog_mklib}"])
 
