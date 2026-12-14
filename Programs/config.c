@@ -1893,7 +1893,7 @@ constructBrailleDriver (void) {
       }
 
       setBrailleDriverConstructed(1);
-      startBrailleInput();
+      if (!opt_verify) startBrailleInput();
       return 1;
     }
 
