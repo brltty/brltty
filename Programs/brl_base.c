@@ -764,11 +764,11 @@ enqueueUpdatedKeyGroup (
   KeyGroup group
 ) {
   KeyNumber pressStack[count];
-  unsigned char pressCount = 0;
-  KeyNumber base = 0;
+  unsigned int pressCount = 0;
+  unsigned int base = 0;
 
   while (base < count) {
-    KeyNumber number = base;
+    unsigned int number = base;
     unsigned char bit = 1;
 
     while (*old != *new) {

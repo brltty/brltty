@@ -46,8 +46,9 @@ hidNextItem (
   unsigned char itemTag = HID_ITEM_TAG(*byte);
   unsigned char valueSize = hidItemValueSize(*byte);
 
-  const unsigned char *endValue = ++byte + valueSize;
-  if (endValue > endBytes) return 0;
+  byte += 1;
+  if (valueSize > (endBytes - byte)) return 0;
+  const unsigned char *endValue = byte + valueSize;
 
   item->tag = itemTag;
   item->valueSize = valueSize;
@@ -57,11 +58,13 @@ hidNextItem (
     unsigned char shift = 0;
 
     while (byte < endValue) {
-      item->value.u |= *byte++ << shift;
+      item->value.u |= (HidUnsignedValue)*byte++ << shift;
       shift += 8;
     }
 
-    if (hidHasSignedValue(item->tag)) {
+    // Sign-extend values of one or two bytes. Values of four bytes need no
+    // extension, and an empty value is zero.
+    if (hidHasSignedValue(item->tag) && (shift > 0) && (shift < 0X20)) {
       shift = 0X20 - shift;
       item->value.u <<= shift;
       item->value.s >>= shift;
