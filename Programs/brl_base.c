@@ -789,7 +789,7 @@ enqueueUpdatedKeyGroup (
 
     old += 1;
     new += 1;
-    base += 8;
+    if (!(base += 8)) break;
   }
 
   while (pressCount > 0) {
