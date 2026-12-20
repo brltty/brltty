@@ -542,6 +542,7 @@ authPolkit_server (AuthDescriptor *auth, FileDescriptor fd, void *data) {
             isAuthorized
           );
 
+          g_object_unref(subject);
           return isAuthorized;
         } else {
           logMessage(LOG_ERR, "polkit_authority_check_authorization_sync error: %s", error_local->message);
