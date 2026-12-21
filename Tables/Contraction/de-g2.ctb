@@ -314,7 +314,7 @@ always cremesupp 6-14-1235-12356-15-234-136-1234-1234
 
 sufword daneben 145-1-1345-12 shouldn't use the an-contraction
 always diabetes 145-24-1-23-2345-123456
-always dialog =
+before g always dialo =
 always dealer 145-15-1-123-12456
 begword ideal 24-145-15-25
 
@@ -1130,6 +1130,8 @@ always teacher 2345-15-1-1456-12456
 always teaching 2345-15-1-1456-35-1245
 
 always stafel 234-2345-1-124-13456
+prfword stages 234-2345-1-1245-123456
+prfword stags 234-2345-1-1245-234
 always staktik =
 always stanzgrupp 234-2345-235-1356-1245-1235-136-1234-1234
 always starif 234-2345-356-24-124
@@ -1143,6 +1145,7 @@ always stelephon 234-2345-13456-15-1234-125-135-1345
 always stelegraf 234-2345-13456-15-1245-1235-1-124
 always stelegraph 234-1245-13456-15-1245-1235-1-1234-125
 always stelegramm 234-2345-13456-15-1245-1235-1-1346
+always steppich 234-236-1234-1234-3456
 always stäuschung 234-2345-34-156-136
 always stheater 234-2345-125-15-1-2345-12456
 always sthema 234-2345-125-12356-1
@@ -1702,6 +1705,7 @@ always emagazin 15-134-1-1245-1-1356-35
 always emanagement 15-134-235-1-12346-134-14-2345
 always emedizin 15-134-15-145-24-1356-35
 always emodell 15-134-135-145-15-12345
+before t always emomen 15-134-135-134-14
 
 always en 14
 always denunz 145-15-1345-256-1356 shouldn't use the en-contraction
@@ -1714,6 +1718,8 @@ always deregul 145-15-1235-15-1245-136-123 shouldn't use the er-contraction
 
 always es 123456
 always esammlung 15-234-1-1346-123-136
+always esituation 15-234-24-2345-136-5-1345
+always espannung 15-234-1234-235-1345-136
 
 always ge 12346
 sufword gerst 1245-12456-23456
@@ -2123,6 +2129,9 @@ always eschrift 15-156-2345
 always eschwierig 15-156-45
 always esendung 15-234-14-145-136
 always ess 15-2346
+always essch 123456-156
+always esscharakter 15-2346-1456-13
+always esschreib 123456-156-12
 always est 15-23456
 
 endword tel 2345-13456
@@ -2506,6 +2515,7 @@ always linsensamen 123-35-234-14-234-1-134-14
 always mohnsamen 134-135-125-1345-234-1-134-14
 always möhrensamen 134-246-125-1235-14-234-1-134-14
 always pflanzensamen 1234-124-123-235-1356-14-234-1-134-14
+always rübensamen 1235-1256-12-14-234-1-134-14
 always senfsamen 234-14-124-234-1-134-14
 always tomatensamen 234-135-134-1-2345-14-234-1-134-14
 always weidensamen 2456-146-145-14-234-1-134-14
@@ -3008,6 +3018,31 @@ before konsonant sufword modem 134-135-145-12356
 prfword modem 134-135-145-12356
 prfword modems 134-135-145-12356-234
 
+always modehandlung 134-135-145-15-125-145-123-136
+always modehaus 134-135-145-15-125-16-234
+always modehäuser 134-135-145-15-125-34-234-12456
+before t always modehef =
+always modehimmel 134-135-145-15-125-24-1346-13456
+always modeholz =
+always modehund 134-135-145-15-125-256-145
+always modelabel 134-135-145-15-123-1-12-13456
+always modeladen 134-135-145-15-123-1-145-14
+always modeläden 134-135-145-15-123-345-145-14
+always modelexik 134-135-145-15-123-15-6-1346-24-13
+always modeliteratur 134-135-145-15-123-24-2345-12456-1-2345-136-1235
+always modemacher 134-135-145-15-134-56-12456
+always modemagazin 134-135-145-15-134-1-1245-1-1356-35
+always moderedaktion =
+always modereport 134-135-145-15-1235-15-1234-26-2345
+always modesituation 134-135-145-15-234-24-2345-136-5-1345
+always modesport 134-135-145-15-234-1234-26-2345
+always modesaison =
+always modesünd 134-135-145-15-234-1256-1345-145
+always modemetropol =
+always modemuffel 134-135-145-15-134-136-124-124-13456
+before t always modesegmen 134-135-145-15-234-15-1245-134-14
+always modeskizz =
+always modespiegel 134-135-145-15-234-1234-346-1245-13456
 
 word durch 1456
 always durch 2-1456
@@ -4032,6 +4067,7 @@ always bassklang 12-1-2346-13-123-235-1245
 always beiklang 2-12-13-123-235-1245
 always bildklang 12-24-123-145-13-123-235-1245
 always chorklang 1456-26-13-123-235-1245
+before g always dreiklän 145-1235-146-13-123-345-1345
 always donnerklang 145-135-1345-1345-12456-13-123-235-1245
 always durchklang 2-1456-13-123-235-1245
 always eigenklang 146-1245-14-13-123-235-1245
@@ -4852,7 +4888,9 @@ before g always ssamsta =
 before g always ssamstä =
 endword stag = shouldn't use the st-contraction
 endword stage 234-2345-1-12346
+endword stagen 234-2345-1-1245-14
 endword stages 234-2345-1-1245-123456
+endword stags =
 endword stagung 234-2345-1-1245-136
 endword stagungen 234-2345-1-1245-136-14
 
@@ -4983,6 +5021,7 @@ always mäuschen 134-34-234-1456-14
 always möschen 134-246-234-1456-14 should use the ch-contraction
 always näschen 1345-345-234-1456-14
 always nüsschen 1345-1256-2346-1456-14
+always prinzesschen 1234-1235-35-1356-15-2346-1456-14
 always radieschen 1235-1-145-346-234-1456-14 shouldn't use the sch-contraction
 always reischen 1235-146-234-1456-14
 always röschen 1235-246-234-1456-14 should use the ch-contraction
