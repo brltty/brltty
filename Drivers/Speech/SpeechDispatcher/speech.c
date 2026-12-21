@@ -58,7 +58,7 @@ clearSettings (void) {
   languageName = NULL;
   voiceType = -1;
   voiceName = NULL;
-  relativeVolume = 0;
+  relativeVolume = 100;
   relativeRate = 0;
   maximumRate = 100;
   relativePitch = 0;
@@ -110,7 +110,10 @@ setVolume (const void *data) {
 
 static void
 spk_setVolume (SpeechSynthesizer *spk, unsigned char setting) {
-  relativeVolume = getIntegerSpeechVolume(setting, 100) - 100;
+  /* Speech Dispatcher's volume ranges from -100 to 100, and 100 is its
+   * default: map the normal setting to 100 and cap louder settings there.
+   */
+  relativeVolume = MIN(getIntegerSpeechVolume(setting, 200) - 100, 100);
   speechdAction(setVolume, NULL);
   logMessage(LOG_DEBUG, "set volume: %u -> %d", setting, relativeVolume);
 }
