@@ -33,6 +33,9 @@ install-messages uninstall-messages:
 install-polkit uninstall-polkit:
 	cd Authorization/Polkit && $(MAKE) $(@:-polkit=)
 
+install-launchd uninstall-launchd:
+	cd Autostart/Launchd && $(MAKE) $(@:-launchd=)
+
 install-systemd uninstall-systemd:
 	cd Autostart/Systemd && $(MAKE) $(@:-systemd=)
 
@@ -105,6 +108,7 @@ ITERATE = \
    $(DOC_DIR) \
    $(MSG_DIR) \
    Autostart/AppStream \
+   Autostart/Launchd \
    Autostart/Systemd \
    Autostart/Udev \
    Autostart/X11 \
@@ -134,4 +138,4 @@ distclean:: clean
 	-rm -f forbuild.log forbuild.cache forbuild.status
 	-rm -f forbuild.mk forbuild.h
 
-.PHONY: all install uninstall install-documents install-extras install-appstream install-messages install-polkit install-systemd install-udev install-dracut uninstall-dracut uninstall-messages uninstall-polkit uninstall-systemd uninstall-udev clean clean-archives distclean
+.PHONY: all install uninstall install-documents install-extras install-appstream install-launchd uninstall-launchd install-messages install-polkit install-systemd install-udev install-dracut uninstall-dracut uninstall-messages uninstall-polkit uninstall-systemd uninstall-udev clean clean-archives distclean

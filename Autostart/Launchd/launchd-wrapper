@@ -1,0 +1,77 @@
+#!/bin/sh
+###############################################################################
+# BRLTTY - A background process providing access to the console screen (when in
+#          text mode) for a blind person using a refreshable braille display.
+#
+# Copyright (C) 1995-2026 by The BRLTTY Developers.
+#
+# BRLTTY comes with ABSOLUTELY NO WARRANTY.
+#
+# This is free software, placed under the terms of the
+# GNU Lesser General Public License, as published by the Free Software
+# Foundation; either version 2.1 of the License, or (at your option) any
+# later version. Please see the file LICENSE-LGPL for details.
+#
+# Web Page: http://brltty.app/
+#
+# This software is maintained by Dave Mielke <dave@mielke.cc>.
+###############################################################################
+
+# Started by launchd (see the brltty launch daemon), as root. BRLTTY needs to
+# be root (capturing a USB braille display from the kernel's HID driver needs
+# it) but it also needs the session of the user logged in at the console: its
+# macOS screen driver uses the accessibility API, and posts keyboard events.
+# So: wait until someone is logged in, then become BRLTTY within that user's
+# bootstrap context (launchctl asuser keeps root's credentials).
+#
+# exec, all the way down: the process launchd started has to end up being
+# BRLTTY itself, as macOS grants the accessibility permission to the process
+# responsible for a launchd job, not to its children.
+#
+# Arguments are passed on to BRLTTY. -n (don't detach) is always given, so
+# that launchd keeps track of BRLTTY.
+
+readonly programName="brltty-launchd"
+readonly brlttyExecutable="${BRLTTY_EXECUTABLE:-/usr/local/bin/brltty}"
+readonly consolePollInterval=5
+
+logMessage() {
+  logger -p "daemon.${2:-notice}" -t "${programName}" -- "${1}"
+}
+
+[ -x "${brlttyExecutable}" ] || {
+  logMessage "executable not found: ${brlttyExecutable}" err
+  exit 3
+}
+
+# The console is owned by root while the login window is shown.
+waiting=false
+while :
+do
+  consoleUser="$(stat -f %u /dev/console 2>/dev/null)" || consoleUser=0
+  [ "${consoleUser}" -ne 0 ] && break
+
+  "${waiting}" || {
+    logMessage "waiting for a user to log in"
+    waiting=true
+  }
+
+  sleep "${consolePollInterval}"
+done
+
+# launchd gives no locale, so take the user's (from their language and region
+# settings): automatic text table selection, and messages, depend on it.
+[ -n "${LANG}" ] || {
+  userHome="$(dscl . -read "/Users/$(id -un "${consoleUser}")" NFSHomeDirectory 2>/dev/null)" || userHome=""
+  userHome="${userHome#NFSHomeDirectory: }"
+  userLocale="$(defaults read "${userHome}/Library/Preferences/.GlobalPreferences" AppleLocale 2>/dev/null)" || userLocale=""
+  userLocale="${userLocale%%@*}"
+
+  [ -n "${userLocale}" ] && {
+    LANG="${userLocale}.UTF-8"
+    export LANG
+  }
+}
+
+logMessage "starting ${brlttyExecutable} for user ${consoleUser} (locale: ${LANG:-none})"
+exec /bin/launchctl asuser "${consoleUser}" "${brlttyExecutable}" -n "${@}"

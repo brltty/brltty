@@ -1,0 +1,56 @@
+###############################################################################
+# BRLTTY - A background process providing access to the console screen (when in
+#          text mode) for a blind person using a refreshable braille display.
+#
+# Copyright (C) 1995-2026 by The BRLTTY Developers.
+#
+# BRLTTY comes with ABSOLUTELY NO WARRANTY.
+#
+# This is free software, placed under the terms of the
+# GNU Lesser General Public License, as published by the Free Software
+# Foundation; either version 2.1 of the License, or (at your option) any
+# later version. Please see the file LICENSE-LGPL for details.
+#
+# Web Page: http://brltty.app/
+#
+# This software is maintained by Dave Mielke <dave@mielke.cc>.
+###############################################################################
+
+# macOS: the launch daemon that starts BRLTTY at boot (see the plist).
+#   make install-launchd   (from the top of the build tree)
+#   sudo launchctl bootstrap system /Library/LaunchDaemons/app.brltty.brltty.plist
+
+LAUNCHD_LABEL = app.brltty.brltty
+LAUNCHD_DAEMONS_DIRECTORY = $(INSTALL_ROOT)/Library/LaunchDaemons
+LAUNCHD_PLIST_FILE = $(LAUNCHD_DAEMONS_DIRECTORY)/$(LAUNCHD_LABEL).plist
+
+CONFIGURATION_FILE = $(INSTALL_ROOT)$(sysconfdir)/$(PACKAGE_TARNAME).conf
+
+install: install-plist install-wrapper install-configuration
+
+install-plist-directory:
+	$(INSTALL_DIRECTORY) $(LAUNCHD_DAEMONS_DIRECTORY)
+
+install-plist: install-plist-directory
+	$(INSTALL_DATA) $(BLD_DIR)/$(LAUNCHD_LABEL).plist $(LAUNCHD_PLIST_FILE)
+
+install-wrapper: install-helpers-directory
+	$(INSTALL_SCRIPT) $(SRC_DIR)/launchd-wrapper $(INSTALL_HELPERS_DIRECTORY)
+
+# The template (every setting commented out), and only if there isn't one yet.
+install-configuration:
+	test -f $(CONFIGURATION_FILE) || { \
+	   $(INSTALL_DIRECTORY) $(INSTALL_ROOT)$(sysconfdir) && \
+	   $(INSTALL_DATA) $(BLD_TOP)$(DOC_DIR)/$(PACKAGE_TARNAME).conf $(CONFIGURATION_FILE); \
+	}
+
+uninstall:
+	-rm -f $(LAUNCHD_PLIST_FILE)
+	-rm -f $(INSTALL_HELPERS_DIRECTORY)/launchd-wrapper
+
+distclean::
+	-rm $(LAUNCHD_LABEL).plist
+
+reload:
+	-launchctl bootout system/$(LAUNCHD_LABEL)
+	launchctl bootstrap system $(LAUNCHD_PLIST_FILE)
