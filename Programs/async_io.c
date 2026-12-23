@@ -53,9 +53,18 @@ typedef struct {
   fd_set set;
 } SelectDescriptor;
 
-static SelectDescriptor selectDescriptor_read;
-static SelectDescriptor selectDescriptor_write;
-static SelectDescriptor selectDescriptor_exception;
+/* The descriptor sets are per thread (in AsyncIoData): several threads
+ * (the main one, the BrlAPI server's, the speech driver's...) await their
+ * own descriptors at the same time, and one must not clear or fill the sets
+ * another is about to pass to select().
+ */
+typedef struct {
+  SelectDescriptor read;
+  SelectDescriptor write;
+  SelectDescriptor exception;
+} SelectDescriptors;
+
+#define ASYNC_SELECT_DESCRIPTORS
 
 typedef struct {
   fd_set *selectSet;
@@ -154,6 +163,10 @@ typedef struct {
 
 struct AsyncIoDataStruct {
   Queue *functionQueue;
+
+#ifdef ASYNC_SELECT_DESCRIPTORS
+  SelectDescriptors selectDescriptors;
+#endif /* ASYNC_SELECT_DESCRIPTORS */
 };
 
 void
@@ -412,11 +425,21 @@ prepareSelectDescriptor (SelectDescriptor *descriptor) {
   descriptor->size = 0;
 }
 
+static SelectDescriptors *
+getSelectDescriptors (void) {
+  AsyncIoData *iod = getIoData();
+  return iod? &iod->selectDescriptors: NULL;
+}
+
 static void
 prepareMonitors (void) {
-  prepareSelectDescriptor(&selectDescriptor_read);
-  prepareSelectDescriptor(&selectDescriptor_write);
-  prepareSelectDescriptor(&selectDescriptor_exception);
+  SelectDescriptors *descriptors = getSelectDescriptors();
+
+  if (descriptors) {
+    prepareSelectDescriptor(&descriptors->read);
+    prepareSelectDescriptor(&descriptors->write);
+    prepareSelectDescriptor(&descriptors->exception);
+  }
 }
 
 static fd_set *
@@ -445,13 +468,16 @@ doSelect (int setSize, fd_set *readSet, fd_set *writeSet, fd_set *exceptionSet, 
 
 static int
 awaitMonitors (const MonitorGroup *monitors, int timeout) {
-  fd_set *readSet = getSelectSet(&selectDescriptor_read);
-  fd_set *writeSet = getSelectSet(&selectDescriptor_write);
-  fd_set *exceptionSet = getSelectSet(&selectDescriptor_exception);
+  SelectDescriptors *descriptors = getSelectDescriptors();
+  if (!descriptors) return 0;
 
-  int setSize = selectDescriptor_read.size;
-  setSize = MAX(setSize, selectDescriptor_write.size);
-  setSize = MAX(setSize, selectDescriptor_exception.size);
+  fd_set *readSet = getSelectSet(&descriptors->read);
+  fd_set *writeSet = getSelectSet(&descriptors->write);
+  fd_set *exceptionSet = getSelectSet(&descriptors->exception);
+
+  int setSize = descriptors->read.size;
+  setSize = MAX(setSize, descriptors->write.size);
+  setSize = MAX(setSize, descriptors->exception.size);
 
 #ifdef __MSDOS__
   int elapsed = 0;
@@ -497,19 +523,22 @@ testMonitor (const MonitorEntry *monitor, int *error) {
   return FD_ISSET(monitor->fileDescriptor, monitor->selectSet);
 }
 
+/* A function is begun, and its descriptor monitored, by the thread whose
+ * function queue holds it: the descriptor sets are that thread's.
+ */
 static void
 beginUnixInputFunction (FunctionEntry *function) {
-  function->select.descriptor = &selectDescriptor_read;
+  function->select.descriptor = &getSelectDescriptors()->read;
 }
 
 static void
 beginUnixOutputFunction (FunctionEntry *function) {
-  function->select.descriptor = &selectDescriptor_write;
+  function->select.descriptor = &getSelectDescriptors()->write;
 }
 
 static void
 beginUnixAlertFunction (FunctionEntry *function) {
-  function->select.descriptor = &selectDescriptor_exception;
+  function->select.descriptor = &getSelectDescriptors()->exception;
 }
 
 #endif /* Unix I/O monitoring capabilities */
