@@ -464,6 +464,9 @@ always garten 1245-356-2345-14 shouldn't use the te-contraction
 always gaufürst 1245-16-124-1256-1235-2345 shouldn't use the auf-contraction
 
 before hilmnrsu always gebäude 12346-12-34-145-15
+before hilmnrsu always geschenke 12346-156-14-13-15
+prfword geschenken 12346-156-14-13-14
+prfword geschenkes 12346-156-14-13-123456
 prfword gebäuden 12346-12-34-145-14
 prfword gebäudes 12346-12-34-145-123456
 before hilmnrsu always gebinde 12346-12-35-145-15
@@ -889,6 +892,8 @@ prfword nachfolgers 1345-56-124-1245-12456-234
 always nachfolgerschaft 1345-56-124-1245-12456-156
 always nachwuchs 1345-56-2456-136-1456-234 shouldn't trigger ss- or st-contraction
 always nappaleder 1345-1-1234-1234-1-123-15-145-12456
+before hilmnrsu always narkose 1345-356-13-135-234-15
+prfword narkosen 1345-356-13-135-234-14
 begword national 1345-5-1345-25
 always enetz =
 begword neuro 1345-126-1235-135
@@ -1006,6 +1011,9 @@ prfword samples 234-1-134-1234-123-123456
 midendword samt =
 
 before hilmnrsu always säure 234-34-1235-15
+before hilmnrsu always saale =
+prfword saales 234-1-1-123-123456
+prfword saaler 234-1-1-123-12456
 prfword säuren 234-34-1235-14
 before konsonant always säuren 234-34-1235-14
 
@@ -1084,6 +1092,14 @@ always stradition =
 always streibstoff 234-2345-125-146-12-23456-135-124-124
 always stunnel 234-2345-256-1345-13456
 always sturbin 234-2345-136-1235-12-35 gasturbine shouldn't use the st-contraction
+always gastank 1245-1-234-2345-235-13
+sufword verkehrsto 36-13-2356-1235-234-2345-135
+midendword verkehrsto 1236-12456-13-2356-1235-234-2345-135
+always lebenstraum 123-12-14-234-2345-1235-16-134
+begmidword werkstor 2456-12456-13-234-2345-26
+always werkstor 2456-12456-13-234-2345-135-1235
+always staatstrauer 23456-2345-234-2345-1235-16-12456
+always sechstausend 234-15-1456-234-2345-16-234-14-145
 always stätigkeit 234-2345-345-2345-45-13 s-tätigkeit shound't use the st-contraction
 prfword sthese 234-2345-125-123456-15
 prfword sthesen 234-2345-125-123456-14
@@ -1252,6 +1268,7 @@ begword verteuer 36-2345-126-12456
 begword verwalter 36-2456-25-2345-12456 shouldn't use the te-contraction
 midendword verwalter 1236-12456-2456-25-2345-12456 shouldn't use the te-contraction
 before hilmnrsu always vize =
+before hilmnrsu always vanille 1236-235-24-12345-15
 prfword vizes 1236-24-1356-123456
 always gravizen 1245-1235-1-1236-24-1356-14
 always novizen 1345-135-1236-24-1356-14
@@ -1647,6 +1664,8 @@ always Y 6-13456
 midendword ach 56
 begmidword al 25
 begmidword : 6-25
+lowword ! 6-235 # distinguish from the standalone an-contraction
+word an 235
 begmidword an 235
 
 begmidword ar 356
@@ -1661,6 +1680,14 @@ always bell 23-12345 tabelle should use the ll-contraction
 
 midendword ck 46
 midword eh 2356
+always sternehot 23456-12456-1345-15-125-135-2345
+always warehous 2456-356-15-125-135-136-234
+always innehat 35-1345-15-125-2345
+always innehalten 35-1345-15-125-25-2345-14
+always innehaben 35-1345-15-2-125-14
+always dancehall 145-235-6-14-15-125-1-12345
+always blockadehaltung 12-123-135-46-1-145-15-125-25-2345-136
+always wendehals 2456-14-145-15-125-25-234
 always kohle =
 always kohlen 13-135-125-123-14
 always kohleintopf 13-135-125-123-1246-2345-135-1234-124
@@ -1693,12 +1720,30 @@ always nukleinsäur 1345-136-13-123-15-35-234-34-1235
 always dateinam 145-1-2345-146-1345-1-134
 
 always el 13456
+always mühelos =
+before l always nahe =
+always timelin 2345-24-134-15-123-35
+always timelaps =
+always timelord 2345-24-134-15-123-26-145
+always timeless 2345-24-134-15-123-15-2346
+always homeland 125-135-134-15-123-235-145
+always schwerelos 156-2456-12456-15-123-135-234
+always messeleitung 134-15-2346-15-123-146-2345-136
+always hohelied 125-135-125-15-123-346-145
 always elehrer 15-123-2356-1235-12456
 begmidword elineal 15-123-35-15-25
 endword elineal 15-123-35-15-1-123
 always eleist 15-123-146-23456
 
 always em 12356
+before hilmnrsu always getränke 12346-2345-1235-345-1345-13-15
+prfword getränken 12346-2345-1235-345-1345-13-14
+prfword getränkes 12346-2345-1235-345-1345-13-123456
+always livemusik 123-24-1236-15-134-13
+always routinemäßig 1235-135-136-2345-35-15-134-345-6-2346-45
+always lebemann 123-12-15-134-235-1345
+before hilmnrsu always ensemble 14-234-12356-12-123-15
+prfword ensembles 14-234-12356-12-123-123456
 always emach 15-134-56
 before e always emachs 12356-56-234 Systemachse
 always emagazin 15-134-1-1245-1-1356-35
@@ -1708,8 +1753,17 @@ always emodell 15-134-135-145-15-12345
 before t always emomen 15-134-135-134-14
 
 always en 14
+always fakenew =
 always denunz 145-15-1345-256-1356 shouldn't use the en-contraction
 always er 12456
+always hitzerek =
+always hitzeresist 125-24-2345-1356-15-1235-123456-24-23456
+always sternerest 23456-12456-1345-15-1235-15-23456
+always pflegereform 1234-124-123-15-12346-1235-15-124-26-134
+always pflegerobot 1234-124-123-15-12346-1235-135-12-135-2345
+always paraderoll 1234-356-1-145-15-1235-135-12345
+always fragerund 124-1235-1-12346-1235-256-145
+always stühlerück 23456-1256-125-123-15-1235-46
 always eregister 15-1235-15-1245-24-23456-12456
 always eregistr 15-1235-15-1245-24-23456-1235
 always derealis 145-15-1235-15-25-24-234
@@ -1717,11 +1771,58 @@ always dereferenzier 145-15-1235-15-124-12456-14-1356-346-1235 shouldn't use the
 always deregul 145-15-1235-15-1245-136-123 shouldn't use the er-contraction
 
 always es 123456
+always hitzeso =
+always nameserv 1345-1-134-15-234-12456-1236
+always namespac =
+always fileserv 124-24-123-15-234-12456-1236
+always filesh =
+always homeserv 125-135-134-15-234-12456-1236
+always homescreen 125-135-134-15-234-6-14-1235-15-14
+always homeshopp =
+always gameserv 1245-1-134-15-234-12456-1236
+always gameshow =
+always gamespot =
+always gamespy =
+always liveshow =
+always liveshopp =
+always livescor 123-24-1236-15-234-6-14-26
+always liveset =
+always slideshow =
+always teleshopp 2345-13456-15-234-125-135-1234-1234
+always teleserv 2345-13456-15-234-12456-1236
+always safespac =
+always typescript =
+always stylesheet 23456-6-13456-123-15-234-125-15-15-2345
+always troubleshoot =
+always applescript =
+always freesync =
+always freespac =
+always spacesh =
+always widescreen 2456-24-145-15-234-6-14-1235-15-14
+before hilmnrsu always single 234-35-1245-123-15
+prfword singles 234-35-1245-123-123456
+prfword singler 234-35-1245-123-12456
+always shuttleserv 234-125-136-2345-2345-123-15-234-12456-1236
+always lovesong =
+always oneshot =
+always activesync =
+always moveset =
+always frameset =
+always typesett =
+always timesh =
+always lifesav =
+always barcodescann 12-356-6-14-135-145-15-234-6-14-235-1345
+always mountainbikesport 134-135-136-1345-2345-1-24-1345-12-24-13-15-234-1234-26-2345
+always modeshop =
+always modeshow =
+always wäscheserv 2456-345-156-15-234-12456-1236
+always inlineskater 35-123-35-15-234-13-1-2345-12456
 always esammlung 15-234-1-1346-123-136
 always esituation 15-234-24-2345-136-5-1345
 always espannung 15-234-1234-235-1345-136
 
 always ge 12346
+always bergetapp 12-12456-1245-15-2345-1-1234-1234
 sufword gerst 1245-12456-23456
 prfword gehe 1245-2356-15
 prfword gehen 1245-2356-14
@@ -1819,6 +1920,32 @@ always segel 234-15-1245-13456
 
 before konsonant always gen 1245-14
 always genetik 1245-14-15-2345-24-13
+always genabschn 1245-14-1-12-156-1345
+always genaktiv 1245-14-1-13-2345-24-1236
+always genanalys 1245-14-235-25-6-13456-234
+always genexpress 1245-14-15-6-1346-1234-1235-15-2346
+always genexperiment 1245-14-15-6-1346-1234-12456-24-134-14-2345
+before t always genor 1245-14-26
+always genotox 1245-14-135-2345-135-6-1346
+always genotyp 1245-14-135-2345-6-13456-1234
+prfword genom 1245-14-135-134
+prfword genome 1245-14-135-134-15
+always genomanalys 1245-14-135-134-235-25-6-13456-234
+always genomforsch 1245-14-135-134-124-26-156
+always genomsequenz 1245-14-135-134-234-15-6-12345-136-14-1356
+always genomik 1245-14-135-134-24-13
+always genomisch 1245-14-135-134-24-156
+always genomweit 1245-14-135-134-2456-2345
+always homogen 125-135-134-135-1245-14
+always heterogen 125-15-2345-12456-135-1245-14
+always pathogen 1234-1-2345-125-135-1245-14
+always karzinogen 13-356-1356-35-135-1245-14
+always mutagen 134-136-2345-1-1245-14
+always immunogen 24-1346-256-135-1245-14
+always biogen 12-24-135-1245-14
+always psychogen 1234-234-6-13456-1456-135-1245-14
+always neurogen 1345-126-1235-135-1245-14
+always kollagen 13-135-12345-1-1245-14
 always genetisch 1245-14-15-2345-24-156
 always halogen 125-25-135-1245-14
 begword lungen 123-256-1245-14 shouldn't use the ge-contraction
@@ -1900,6 +2027,7 @@ always clavichord 6-14-123-1-1236-24-1456-26-145
 always klavichord 13-123-1-1236-24-1456-26-145
 
 midendword ig 45
+always skigeb 234-13-24-12346-12
 midendword igraph 24-1245-1235-1-1234-125
 
 always in 35
@@ -1921,6 +2049,22 @@ always teemaschin 2345-15-15-134-156 shouldn't use the em-contraction
 always teesieb 2345-15-15-234-346-12 shouldn't use the es-contraction
 
 midendword ll 12345
+always regionallig 1235-15-1245-24-135-1345-25-123-45
+always zweifellos 1356-2456-146-124-13456-123-135-234
+always heillos 125-146-123-123-135-234
+always einzelleistung 1246-1356-13456-123-146-23456-136
+always staffellauf 23456-1-124-124-13456-123-16-124
+always personalleiter 1234-1345-25-123-146-2345-12456
+always schlüsselloch 156-123-1256-2346-13456-123-135-1456
+always regionalleiter 1235-15-1245-24-135-1345-25-123-146-2345-12456
+always reallöhn 1235-15-25-123-246-125-1345
+always festivalleiter 124-15-23456-24-1236-25-123-146-2345-12456
+always sexualleben 234-15-6-1346-136-25-123-12-14
+always sessellif 234-15-2346-13456-123-24-124
+always diesellok 145-346-234-13456-123-135-13
+always sammellager 234-1-1346-13456-123-1-1245-12456
+always sammelleidenschaft 234-1-1346-13456-123-146-145-14-156
+always stapellauf 23456-1-1234-13456-123-16-124
 always holland 125-135-123-123-235-145 shouldn't use the ll-contraction
 always holländer 125-135-123-123-345-1345-145-12456 shouldn't use the ll-contraction
 always hollaender 125-135-123-123-345-1345-145-12456 shouldn't use the ll-contraction
@@ -1945,6 +2089,7 @@ always ölluft =
 
 
 midendword mm 1346
+always heimm 125-146-134-134
 always ummantel 136-134-134-235-2345-13456
 before m always ammonium 1-1346-135-1345-24-136-134
 before m sufword atom =
@@ -1979,6 +2124,11 @@ always wurm = wurmmittel shouldn't use the mm-contraction
 before m always herum 125-12456-136-134
 
 begmidword or 26
+always autoradio 16-2345-135-1235-1-145-24-135
+always autorepar 16-2345-135-1235-15-1234-356
+always vetorecht 1236-15-2345-135-1235-2345
+always risikoreich 1235-24-234-24-13-135-1235-146-1456
+always radioreporter 1235-1-145-24-135-1235-15-1234-26-2345-12456
 always neorass 1345-15-135-1235-1-2346
 prfword neoreal 1345-15-135-1235-15-1-123
 always neoreal 1345-15-135-1235-15-25
@@ -1995,6 +2145,7 @@ before r always elektro 13456-15-13-2345-1235-135
 before r always kino 13-35-135
 before r always makro =
 before r always mikro =
+before r always nano 1345-235-135
 before r always photo =
 before r always pseudo 1234-234-126-145-135
 before r always studio 23456-136-145-24-135
@@ -2067,6 +2218,12 @@ before e always sstraß 234-23456-1235-1-6-2346
 before e always esstraß 123456-23456-1235-1-6-2346
 
 midendword te 236
+always startelf 23456-356-2345-13456-124
+always weltelite 2456-13456-2345-13456-24-236
+always gesamteu 12346-234-1-134-2345-126
+always gesamtetat 12346-234-1-134-2345-15-2345-1-2345
+sufword vernunftehe 36-1345-256-124-2345-15-125-15
+midendword vernunftehe 1236-12456-1345-256-124-2345-15-125-15
 sufword atem 1-2345-12356 shouldn't use the te-contraction
 midword atembar 1-2345-12356-12-356
 endword atembar 1-2345-12356-12-1-1235
@@ -2604,6 +2761,8 @@ before s midword ations 5-1345-234
 midendword ativ 5-1236
 #always religion 1235-13456-45-245
 midendword ismus 5-24
+always kürbismus =
+always akropolismuseum =
 midendword istisch 5-156
 always theist 2345-125-15-24-23456
 always theistisch 2345-125-15-5-156
@@ -2665,6 +2824,7 @@ word was 2456
 # Einformige Kürzungen, alleinstehend oder in Wortverbindungen
 word aber 1
 always aber 2-1
+midword aberat 1-23-1235-1-2345
 always aberdeen 1-12-12456-145-15-15-1345
 midword aberech 1-23-1235-15-1456
 midendword abereich 1-23-1235-146-1456
@@ -2992,6 +3152,10 @@ always beinstanz 23-35-23456-235-1356
 
 word dem 12356
 always dem 2-12356
+always wendemanöver 2456-14-145-15-134-235-246-1236-12456
+always demission 145-15-134-24-2346-24-135-1345
+always oxidemission 135-6-1346-24-145-12356-24-2346-24-135-1345
+before m always selfmade 234-13456-124-134-1-145-15
 endword dem 145-12356 shouldn't use the dem-contraction
 always sendemast 234-14-145-15-134-1-23456
 always außerdem 16-6-2346-12456-2-12356
@@ -3118,8 +3282,28 @@ always nichtzuck 2-1345-1356-136-46
 
 word so 1234
 always so 2-1234
+always namensoblig 1345-1-134-14-234-135-12-123-45
+always eselsohr 123456-13456-234-135-125-1235
+always mausohr 134-16-234-135-125-1235
+always moschusochs 134-135-156-136-234-135-1456-234
+always gasof =
+always koksof =
+always ordensober 26-145-14-234-135-12-12456
+always adelsopp 1-145-13456-234-135-1234-1234
+always gewerkschaftsopp 12346-2456-12456-13-156-234-135-1234-1234
+always regionsoberl 1235-15-1245-24-135-1345-234-135-12-12456-123
+always erwerbsoblieg 12456-2456-12456-12-234-135-12-123-346-1245
+always linksopp 123-35-13-234-135-1234-1234
+always schweinsohr 156-2456-1246-234-135-125-1235
+always auslandsosc 16-234-123-235-145-234-135-234-6-14
+always lebensod 123-12-14-234-135-145
+always pulsoxim 1234-136-123-234-135-6-1346-24-134
+always pulsoxym 1234-136-123-234-135-6-1346-6-13456-134
+always reichsoberhandels 1235-146-1456-234-135-12-12456-125-145-13456-234
 always sobernheim 234-135-12-12456-1345-125-146-134
 always soccer 234-135-6-14-6-14-12456
+begmidword social 234-135-6-14-24-25 shouldn't use the so-contraction
+always social = shouldn't use the so-contraction
 always society =
 always sodafabrik =
 always sodaproduk =
@@ -3185,6 +3369,13 @@ always		sock		234-135-46
 word		soda		=
 prfword		sofa		=
 prfword		sofas		=
+always sofakiss 234-135-124-1-13-24-2346
+always sofatisch 234-135-124-1-2345-24-156
+always sofaeck 234-135-124-1-15-46
+always sofaritz =
+always sofalehn 234-135-124-1-123-2356-1345
+always sofabett 234-135-124-1-23-2345-2345
+always sofasyst 234-135-124-1-234-6-13456-23456
 always		soff		=
 always		soft		=
 always		sohl		=
@@ -3239,6 +3430,7 @@ always überlauf 2-1256-123-16-124
 
 word und 136
 always und 2-136
+always sundance 234-256-145-235-6-14-15
 always abgerund 1-12-12346-1235-256-145
 always abzurund 1-12-2-1356-1235-256-145
 always aufgerund 2-16-12346-1235-256-145
@@ -3382,6 +3574,7 @@ always wund 2456-256-145 shouldn't use the und-contraction
 
 word unter 256
 always unter 2-256
+always neunter 1345-126-1345-2345-12456
 always eunter 15-2-256
 sufword kunter 13-256-2345-12456 shouldn't use the unter-contraction
 sufword kunterbunter 13-256-2345-12456-12-256-2345-12456
@@ -3841,6 +4034,7 @@ contraction fh
 before t always fürch 124-1256-1235-1456 shouldn't use the für-contraction
 
 always ganz 1245-1356
+always jogginganzug 245-135-1245-1245-35-1245-235-1356-136-1245
 contraction gz
 before g always analoganzei 235-25-135-1245-235-1356-146
 always gänz 5-1245-1356
@@ -4125,6 +4319,8 @@ always laend =
 always detailänder 145-15-2345-1-24-123-5-12456
 always stiländer 23456-24-123-5-12456
 always leb 123-12
+before b always shuttle =
+always häuslebauer 125-34-234-123-15-12-16-12456
 contraction lb
 before b always abkle =
 before b always ankle 235-13-123-15
