@@ -30,6 +30,7 @@ class i i
 class m m
 class n n
 class r r
+class u u
 class hilmnrsu hilmnrsu
 class l l
 class lnr lnr
@@ -123,6 +124,7 @@ always auftraggeber 2-16-2345-1245-12346-12-12456
 always dienstgeber 145-346-1345-23456-12346-12-12456
 always gastgeber 1245-1-23456-12346-12-12456
 before hilmnrsu always gäste 1245-345-23456-15
+prfword gästen 1245-345-23456-14
 always gesetzgeber 12346-2-15-12346-12-12456
 always herausgeber 125-12456-16-234-12346-12-12456
 always impulsgeber 24-134-1234-136-123-234-12346-12-12456
@@ -261,7 +263,7 @@ always bibel 12-24-12-13456 shouldn't use the be-contraction
 sufword bistro 12-24-23456-1235-135 shouldn't use the bist-contraction
 sufword blau 12-123-16
 before g always bleiber 12-123-146-12-12456 shouldn't use the bleib-contraction
-sufword bogen 12-135-1245-14 shouldn't use the ge-contraction
+always bogen 12-135-1245-14 shouldn't use the ge-contraction
 before hilmnrsu always bronze =
 before e always brück 12-1235-1256-46 shouldn't use the rück-contraction
 always abrück 1-12-1235-46 should use the rück-contraction
@@ -901,6 +903,7 @@ before g always nibelun 1345-24-12-13456-256 shouldn't use the ung-contraction
 sufword achtelnoten 1-1456-2345-13456-1345-135-2345-14
 midendword achtelnoten 56-2345-13456-1345-135-2345-14
 always banknoten 12-235-13-1345-135-2345-14 shouldn't use the te-contraction
+always noten 1345-135-2345-14 shouldn't use the te-contraction; also applies to Knoten
 always fußnoten 124-136-6-2346-1345-135-2345-14
 always knoten 13-1345-135-2345-14
 
@@ -1922,7 +1925,9 @@ before konsonant always gen 1245-14
 always genetik 1245-14-15-2345-24-13
 always genabschn 1245-14-1-12-156-1345
 always genaktiv 1245-14-1-13-2345-24-1236
-always genanalys 1245-14-235-25-6-13456-234
+sufword genanalys 1245-14-235-25-6-13456-234
+prfword genanalyse 1245-14-235-25-6-13456-234-15
+prfword genanalysen 1245-14-235-25-6-13456-234-14
 always genexpress 1245-14-15-6-1346-1234-1235-15-2346
 always genexperiment 1245-14-15-6-1346-1234-12456-24-134-14-2345
 before t always genor 1245-14-26
@@ -1948,6 +1953,18 @@ always neurogen 1345-126-1235-135-1245-14
 always kollagen 13-135-12345-1-1245-14
 always genetisch 1245-14-15-2345-24-156
 always halogen 125-25-135-1245-14
+endword ogenese 135-1245-14-123456-15
+endword ogenesen 135-1245-14-123456-14
+always hydrogen 125-6-13456-145-1235-135-1245-14
+always dehydrogen 145-15-125-6-13456-145-1235-135-1245-14
+always oxygen 135-6-1346-6-13456-1245-14
+always nitrogen 1345-24-2345-1235-135-1245-14
+always angiogen 235-1245-24-135-1245-14
+before r always genie 1245-14-346
+word genie 1245-14-346
+endword genie 1245-14-346
+word genies 1245-14-346-234
+endword genies 1245-14-346-234
 begword lungen 123-256-1245-14 shouldn't use the ge-contraction
 begword magen 134-1-1245-14 shouldn't use the ge-contraction
 
@@ -1957,6 +1974,12 @@ endword tenergien 2345-14-12456-1245-24-14
 always angestellten 235-12346-2-13456-2345-14
 always architekten 356-1456-24-236-13-2345-14
 sufword arten 356-2345-14
+always betriebsarten 23-2345-1235-346-12-234-356-2345-14
+always kostenarten 13-135-23456-14-356-2345-14
+always krankheitsarten 13-1235-235-13-125-234-356-2345-14
+always nutzungsarten 1345-1356-136-234-356-2345-14
+always wortarten 2456-26-2345-356-2345-14
+always leukozyten 123-126-13-135-1356-6-13456-2345-14
 always astronauten 1-23456-1235-135-1345-16-2345-14
 always blüten 12-123-1256-2345-14
 always breiten 12-1235-146-2345-14
@@ -3315,6 +3338,7 @@ before i always masoch 134-1-234-135-1456
 word sofia =
 word sofias =
 word sofie 234-135-124-346
+word sofies 234-135-124-346-234
 prfword soda =
 prfword sodas =
 prfword sog =
@@ -4209,6 +4233,12 @@ word jedoch 245-1456
 sufword jetzig 245-45
 always johannisberg 245-135-125-235-1345-24-234-12-12456-1245 shouldn't use the nis-contraction
 always jung 245-256-1245 shouldn't use the ung-contraction
+midendword ungarn 256-1245-356-1345
+midendword ungarisch 256-1245-356-24-156
+midendword ungarin 256-1245-356-35
+endword ungar 256-1245-1-1235
+always hungarist 125-256-1245-356-24-23456
+sufword dsungar 145-234-136-356
 prfword junge 245-256-12346 shouldn't use the ung-contraction
 
 word kannst 13-23456
@@ -4685,6 +4715,7 @@ contraction rb
 always republik 1235-13
 contraction rk
 sufword rest 1235-15-23456 should use the st-contraction
+before m always reste 1235-15-23456-15
 
 always richt 2-3456
 always gericht 12346-2-3456
@@ -5018,6 +5049,7 @@ before st always alltags 1-12345-2345-1-1245-234
 begword alm 25-134
 begword alter 25-2345-12456
 before r always amerika 1-134-12456-24-13-1
+before l always amerika 1-134-12456-24-13-1
 always amtschines 1-134-2345-234-1456-35-123456 shouldn't use the sch-contraction
 always amtsstub 1-134-2345-234-23456-136-12 shouldn't use the ss-contraction
 always andalusier 235-145-25-136-234-24-12456 shouldn't use the ie-contraction
@@ -5026,6 +5058,13 @@ before st always anfangs 235-124-235-1245-234
 before st always angriffs 235-1245-1235-24-124-124-234
 word angriffst 235-1245-1235-24-124-124-23456
 always anklage 235-13-123-1-12346 Anklagerede shouldn't use the er-contraction
+before hilmnrsu always ankleide 235-13-123-146-145-15
+prfword ankleiden 235-13-123-146-145-14
+always ankleidend 235-13-123-146-145-14-145
+prfword ankleidens 235-13-123-146-145-14-234
+prfword ankleider 235-13-123-146-145-12456
+prfword ankleidern 235-13-123-146-145-12456-1345
+prfword ankleiders 235-13-123-146-145-12456-234
 prfword anklagen 235-13-123-1-1245-14
 prfword anklagend 235-13-123-1-1245-14-145
 prfword anklagende 235-13-123-1-1245-14-145-15
@@ -5039,6 +5078,15 @@ always ankläng 235-13-123-345-1345-1245 shouldn't use the läng-contraction
 begword anlagen 235-123-1-1245-14
 always anlauf 235-123-16-124 shouldn't use the auf-contraction
 before m always anleihe 235-123-146-125-15 Anleihemarkt shouldn't use the em-contraction
+before hilmnrsu always anleihe 235-123-146-125-15
+always anleihen 235-123-146-125-14
+always anleihenehm 235-123-146-125-15-1345-125
+before hilmnrsu always anmelde 235-134-13456-145-15
+prfword anmelden 235-134-13456-145-14
+always anmeldend 235-134-13456-145-14-145
+prfword anmeldens 235-134-13456-145-14-234
+prfword anmelder 235-134-13456-145-12456
+before hilmnrsu always anmelder 235-134-13456-145-12456
 before cegn begword anti 235-2345-24
 before cegn always alkali 25-13-25-24
 before cegn begword epi =
@@ -5254,6 +5302,19 @@ always sturz 23456-136-1235-1356 Absturzursache shouldn't use the zu-contraction
 always tagesstät 2345-1-1245-123456-23456-345-2345 shouldn't use the ss-contraction
 always tagesstaet 2345-1-1245-123456-23456-345-2345 shouldn't use the ss-contraction
 always team = shouldn't use the te-contraction
+always jeans =
+before l always ampel 1-134-1234-13456
+before l always artikel 356-2345-24-13-13456
+before l always digital 145-45-24-2345-25
+before l always minimal 134-35-24-134-25
+before l always optimal 135-1234-2345-24-134-25
+before l always personal 1234-1345-25
+before l always regional 1235-15-1245-24-135-1345-25
+before u always pelz 1234-13456-1356
+before t always dialek =
+always sstudien 234-23456-136-145-24-14
+always gruben 1245-1235-136-12-14
+always polter 1234-135-123-2345-12456
 midendword termin 2345-12456-134-35 shouldn't use the te-contraction
 always wagen 2456-1-1245-14 shouldn't use the ge-contraction
 always weiber 2456-146-12-12456 shouldn't use the be-contraction
@@ -5289,22 +5350,222 @@ always daenemark 145-345-1345-15-134-356-13 shouldn't use the em-contraction
 # names
 sufword aaron =
 word abbey =
+word abbeys =
+word aeneas =
+word alain 25-1-24-1345
+word alains 25-1-24-1345-234
+word albrecht 25-12-1235-15-1456-2345
+word albrechts 25-12-1235-15-1456-2345-234
+word alfonso 25-124-135-1345-234-135
+word alfonsos 25-124-135-1345-234-135-234
+word alonso 25-135-1345-234-135
+word amadeus =
+word anderson 235-145-12456-234-135-1345
+word andersons 235-145-12456-234-135-1345-234
 word angela 235-1245-13456-1 shouldn't use the ge-contraction
 word angelas 235-1245-13456-1-234 shouldn't use the ge-contraction
 word angeles 235-1245-13456-123456 shouldn't use the ge-contraction
 word angelika 235-1245-13456-24-13-1 shouldn't use the ge-contraction
 word angelikas 235-1245-13456-24-13-1-234 shouldn't use the ge-contraction
 word angelina 235-1245-13456-35-1 shouldn't use the ge-contraction
+word angelinas 235-1245-13456-35-1-234
 word angelo 235-1245-13456-135 shouldn't use the ge-contraction
+word angelos 235-1245-13456-135-234
+word angelus 235-1245-13456-136-234
+word annelies 235-1345-15-123-346-234
+word anneliese 235-1345-15-123-346-234-15
+word annelieses 235-1345-15-123-346-234-123456
+word annemarie 235-1345-15-134-356-346
+word annemaries 235-1345-15-134-356-346-234
 always aristotel 356-24-23456-135-2345-13456
+word artemis 356-2345-12356-24-234
+word austin 16-23456-35
+word austins 16-23456-35-234
+word bartholomäus 12-356-2345-125-135-123-135-134-345-136-234
+word bea =
+word beas =
+word ben 12-14
+word benedetto 12-14-15-145-15-2345-2345-135
+word benedettos 12-14-15-145-15-2345-2345-135-234
+word benedict 12-14-15-145-24-6-14-2345
+word benedicts 12-14-15-145-24-6-14-2345-234
+word benedikt 12-14-15-145-24-13-2345
+word benedikts 12-14-15-145-24-13-2345-234
+word benin 12-14-35
+word benins 12-14-35-234
+word benito 12-14-24-2345-135
+word benitos 12-14-24-2345-135-234
+word caterina 6-14-1-2345-12456-35-1
+word caterinas 6-14-1-2345-12456-35-1-234
+word craig =
+word craigs =
 always daniel 145-235-24-13456 shouldn't use the ie-contraction
+word danielle 145-235-24-15-12345-15
+word danielles 145-235-24-15-12345-123456
+word dennis 145-14-1345-24-234
+word diego =
+word diegos =
+word dimitri =
+word dimitrij =
+word dimitrijs =
+word dimitrios =
+word dimitris =
+word dmitri =
+word dmitris =
+word eugenio 126-1245-14-24-135
+word eugenios 126-1245-14-24-135-234
+word ezechiel 15-1356-15-1456-24-13456
+word ezechiels 15-1356-15-1456-24-13456-234
 always gabriel 1245-1-12-1235-24-13456 shouldn't use the ie-contraction
 always gabriell 1245-1-12-1235-24-15-12345 shouldn't use the ie-contraction
+word genesis 1245-14-123456-24-234
 sufword gerald 1245-12456-25-145
+word gerard 1245-12456-356-145
+word gerardo 1245-12456-356-145-135
+word gerardos 1245-12456-356-145-135-234
+word gerards 1245-12456-356-145-234
 always gerlind 1245-12456-123-35-145 should use the er-contraction
+word gero 1245-12456-135
+word geros 1245-12456-135-234
 always gervin 1245-12456-1236-35
+word giannis 1245-24-235-1345-24-234
+word giulietta 1245-24-136-123-24-15-2345-2345-1
+word giuliettas 1245-24-136-123-24-15-2345-2345-1-234
+word gundel 1245-256-145-13456
+word gundels 1245-256-145-13456-234
+word gundolf 1245-256-145-135-123-124
+word gundolfs 1245-256-145-135-123-124-234
+word gundula 1245-256-145-136-123-1
+word gundulas 1245-256-145-136-123-1-234
+word gunter 1245-256-2345-12456
+word gunters 1245-256-2345-12456-234
+word haniel 125-235-24-13456
+word haniels 125-235-24-13456-234
+word hannelore 125-235-1345-15-123-26-15
+word hannelores 125-235-1345-15-123-26-123456
+word heidemarie 125-146-145-15-134-356-346
+word heidemaries 125-146-145-15-134-356-346-234
+word henrietta 125-14-1235-24-15-2345-2345-1
+word henriettas 125-14-1235-24-15-2345-2345-1-234
+word henriette 125-14-1235-24-15-2345-236
+word henriettes 125-14-1235-24-15-2345-2345-123456
+word hieronymus 125-346-1235-135-1345-6-13456-134-136-234
+word hunter 125-256-2345-12456
+word hunters 125-256-2345-12456-234
+word hussein 125-136-2346-15-35
+word husseins 125-136-2346-15-35-234
+word iain =
+word iains =
+word jannis 245-235-1345-24-234
+word jeane 245-15-1-1345-15
+word jeanes 245-15-1-1345-123456
+word jeanette 245-15-1-1345-15-2345-236
+word jeanettes 245-15-1-1345-15-2345-2345-123456
+word jeanine 245-15-1-1345-35-15
+word jeanines 245-15-1-1345-35-123456
+word jeanna 245-15-1-1345-1345-1
+word jeannas 245-15-1-1345-1345-1-234
+word jeanne 245-15-1-1345-1345-15
+word jeannes 245-15-1-1345-1345-123456
+word jeannette 245-15-1-1345-1345-15-2345-236
+word jeannettes 245-15-1-1345-1345-15-2345-2345-123456
+word jeannie 245-15-1-1345-1345-346
+word jeannies 245-15-1-1345-1345-346-234
+word jeannine 245-15-1-1345-1345-35-15
+word jeannines 245-15-1-1345-1345-35-123456
+word jekaterina 245-15-13-1-2345-12456-35-1
+word jekaterinas 245-15-13-1-2345-12456-35-1-234
+word kain =
+word kains =
+word katerina 13-1-2345-12456-35-1
+word katerinas 13-1-2345-12456-35-1-234
+word lieselotte 123-346-234-15-123-135-2345-236
+word lieselottes 123-346-234-15-123-135-2345-2345-123456
+word liselotte 123-24-234-15-123-135-2345-236
+word liselottes 123-24-234-15-123-135-2345-2345-123456
+word lorraine 123-26-1235-1-24-1345-15
+word lorraines 123-26-1235-1-24-1345-123456
+word marietta 134-356-24-15-2345-2345-1
+word mariettas 134-356-24-15-2345-2345-1-234
+word matthäus =
+word michelangelo 134-3456-13456-235-1245-13456-135
+word michelangelos 134-3456-13456-235-1245-13456-135-234
+word mitra =
+word mitras =
+word nathaniel 1345-1-2345-125-235-24-13456
+word nathaniels 1345-1-2345-125-235-24-13456-234
+word nikodemus 1345-24-13-135-145-12356-136-234
+word olivier 135-123-24-1236-24-12456
+word oliviers 135-123-24-1236-24-12456-234
+word osama =
+word osamas =
+word pearl =
+word pearls =
+word phoenix 1234-125-135-15-1345-24-6-1346
+word pierre 1234-24-12456-1235-15
+word pierres 1234-24-12456-1235-123456
+word pietro 1234-24-15-2345-1235-135
+word pietros 1234-24-15-2345-1235-135-234
+word rain =
+word raine =
+word rainer 1235-1-24-1345-12456
+word rainers 1235-1-24-1345-12456-234
+word raines 1235-1-24-1345-123456
+word rains =
+word rosemarie 1235-135-234-15-134-356-346
+word rosemaries 1235-135-234-15-134-356-346-234
+word saint =
+word saints =
+word sander 234-235-145-12456
+word sanders 234-235-145-12456-234
+word smith =
+word smiths =
+word sol =
+word sols =
 always solveig 234-135-123-1235-146-1245 shouldn't use the so-contraction
+word soma =
+word somas =
+word sonia =
+word sonias =
+word sophia =
+word sophias =
+word sophie 234-135-1234-125-346
+word sophies 234-135-1234-125-346-234
+word soraya 234-26-1-6-13456-1
+word sorayas 234-26-1-6-13456-1-234
 word stella 23456-15-12345-1
+word stellas 23456-15-12345-1-234
+word thaddäus =
+word tiberius 2345-24-12-12456-24-136-234
+word timotheus =
+word undine 256-145-35-15
+word undines 256-145-35-123456
+word uriel 136-1235-24-13456
+word uriels 136-1235-24-13456-234
+word vera 1236-12456-1
+word veras 1236-12456-1-234
+word verena 1236-12456-14-1
+word verenas 1236-12456-14-1-234
+word verona 1236-12456-135-1345-1
+word veronas 1236-12456-135-1345-1-234
+word veronica 1236-12456-135-1345-24-6-14-1
+word veronicas 1236-12456-135-1345-24-6-14-1-234
+word veronika 1236-12456-135-1345-24-13-1
+word veronikas 1236-12456-135-1345-24-13-1-234
+word veronique 1236-12456-135-1345-24-6-12345-136-15
+word veroniques 1236-12456-135-1345-24-6-12345-136-123456
+word volker 1236-135-123-13-12456
+word volkers 1236-135-123-13-12456-234
+word waldemar 2456-25-145-12356-1-1235
+word waldemars 2456-25-145-12356-1-1235-234
+word willi 2456-24-12345-24
+word willibald 2456-24-12345-24-12-25-145
+word willibalds 2456-24-12345-24-12-25-145-234
+word willis 2456-24-12345-24-234
+word willy 2456-24-12345-6-13456
+word willys 2456-24-12345-6-13456-234
+word yvonne 6-13456-1236-135-1345-1345-15
+word yvonnes 6-13456-1236-135-1345-1345-123456
 
 always gasstrom 1245-1-234-23456-1235-135-134
 always sinusstrom 234-35-136-234-23456-1235-135-134
