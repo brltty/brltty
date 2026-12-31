@@ -3402,6 +3402,37 @@ adjustFilePermissions (int fd, const char *directory) {
 }
 #endif /* __MINGW32__ */
 
+#ifndef __MINGW32__
+/* Function : isLocalServerListening */
+/* The process ID within a leftover lock may have been given to an unrelated */
+/* process, so check if there really is a server behind the socket. */
+/* Returns 0 only if it's certain that there isn't one */
+static int isLocalServerListening(const struct sockaddr_un *sa)
+{
+  int attempt;
+
+  /* another server that's just starting creates its lock before its socket */
+  for (attempt=0; attempt<2; attempt+=1) {
+    FileDescriptor fd;
+    int refused;
+
+    if (attempt) approximateDelay(1000);
+    if ((fd = socket(PF_LOCAL, SOCK_STREAM, 0)) == -1) return 1;
+    setCloseOnExec(fd, 1);
+
+    /* don't wait for a server that's busy */
+    setBlockingIo(fd, 0);
+
+    refused = (connect(fd, (const struct sockaddr *) sa, sizeof(*sa)) == -1)
+           && ((errno == ECONNREFUSED) || (errno == ENOENT));
+    closeFileDescriptor(fd);
+    if (!refused) return 1;
+  }
+
+  return 0;
+}
+#endif /* __MINGW32__ */
+
 /* Function : createLocalSocket */
 /* Creates the listening socket for in-connections */
 /* Returns 1, or 0 if an error occurred */
@@ -3609,7 +3640,8 @@ static FileDescriptor createLocalSocket(struct socketInfo *info)
 
     /* failed to link */
     if ((pid = readPid(lockpath)) && pid != getpid()
-	&& (kill(pid, 0) != -1 || errno != ESRCH)) {
+	&& (kill(pid, 0) != -1 || errno != ESRCH)
+	&& isLocalServerListening(&sa)) {
       logMessage(LOG_ERR,"another BrlAPI server is already listening on %s (file %s exists)",info->port, lockpath);
       goto outtmp;
     }
