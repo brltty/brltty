@@ -56,7 +56,7 @@ ${TCL_OK} && {
       test "${directories#*:}" = "${directories}" && {
          # There's no colon so it's an old-style (before tcl-8.6.15) path.
          # Replace each sequence of one or more spaces with a single colon.
-         directories="${directories// /:}"
+         directories=`echo "${directories}" | sed -e 's/  */:/g'`
       }
 
       while test "${#directories}" -gt 0
