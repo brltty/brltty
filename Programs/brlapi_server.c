@@ -3416,7 +3416,6 @@ static int isLocalServerListening(const struct sockaddr_un *sa)
     FileDescriptor fd;
     int refused;
 
-    if (attempt) approximateDelay(1000);
     if ((fd = socket(PF_LOCAL, SOCK_STREAM, 0)) == -1) return 1;
     setCloseOnExec(fd, 1);
 
@@ -3427,6 +3426,8 @@ static int isLocalServerListening(const struct sockaddr_un *sa)
            && ((errno == ECONNREFUSED) || (errno == ENOENT));
     closeFileDescriptor(fd);
     if (!refused) return 1;
+
+    approximateDelay(1000);
   }
 
   return 0;
