@@ -69,7 +69,11 @@ public class ScriptImplementation extends ScriptHelper {
       semanticError(exception.getMessage());
     }
 
-    if (value != null) putScriptOutput("%s", value);
+    if (value != null) {
+      if (!value.isEmpty()) {
+        putScriptOutput("%s", value);
+      }
+    }
   }
 }
 
