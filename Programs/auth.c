@@ -502,6 +502,7 @@ authPolkit_release (void *data) {
 
 static int
 authPolkit_server (AuthDescriptor *auth, FileDescriptor fd, void *data) {
+#ifdef SO_PEERCRED
   MethodDescriptor_polkit *polkit = data;
 
   struct ucred cred;
@@ -557,6 +558,9 @@ authPolkit_server (AuthDescriptor *auth, FileDescriptor fd, void *data) {
   } else {
     logSystemError("getsockopt[SO_PEERCRED]");
   }
+#else /* get peer credentials */
+#warning polkit server cannot get peer credentials
+#endif /* SO_PEERCRED */
 
   return 0;
 }
